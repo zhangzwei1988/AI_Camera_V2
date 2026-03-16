@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>拍学机 - 全页面重构 V4</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap');
+    :root { --W:800px; --H:480px; }
+    *{margin:0;padding:0;box-sizing:border-box;}
+    body{font-family:'Fredoka',sans-serif;background:#E8E0D4;display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px;min-height:100vh;}
+
+    /* ===== Tab 切换 ===== */
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}
+    .tabs button{padding:8px 18px;border-radius:12px;border:2px solid #D0C8BC;background:#fff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;color:#888;transition:all .2s;}
+    .tabs button.on{background:#4c2889;color:#fff;border-color:transparent;}
+
+    /* ===== 设备框 ===== */
+    .dev{width:var(--W);height:var(--H);border-radius:14px;overflow:hidden;box-shadow:0 6px 28px rgba(0,0,0,.18);position:relative;background:#000;}
+    .pg{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .25s;}
+    .pg.on{opacity:1;pointer-events:auto;}
+
+    /* ===== 通用顶栏 ===== */
+    .topbar{position:absolute;top:0;left:0;right:0;height:50px;display:flex;align-items:center;padding:0 16px;z-index:10;}
+    .bk-btn{background:rgba(0,0,0,.3);backdrop-filter:blur(6px);border:none;border-radius:14px;padding:8px 16px;color:#fff;font-family:inherit;cursor:pointer;display:flex;align-items:center;gap:4px;transition:background .15s;}
+    .bk-btn:active{background:rgba(255,255,255,.25);}
+    .pg-title{position:absolute;left:50%;transform:translateX(-50%);color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.25);}
+
+    /* ===== 通用底部指示点 ===== */
+    .dots{position:absolute;bottom:0;left:0;right:0;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;}
+    .dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.25);transition:all .35s;}
+    .dot.on{width:28px;border-radius:5px;background:#fff;}
+
+    /* ===== 通用轮播 ===== */
+    .track-wrap{position:absolute;top:50px;left:0;right:0;bottom:44px;overflow:hidden;}
+    .track{display:flex;height:100%;will-change:transform;}
+
+    /* ===== 通用子页右推 ===== */
+    .subpg{position:absolute;inset:0;z-index:20;transform:translateX(100%);transition:transform .35s cubic-bezier(.22,.68,.32,1);}
+    .subpg.show{transform:translateX(0);}
+    .subpg-scroll{position:absolute;top:50px;left:0;right:0;bottom:0;overflow-y:auto;padding:10px 16px;scrollbar-width:none;}
+    .subpg-scroll::-webkit-scrollbar{display:none;}
+
+    /* ===== 通用子页列表卡 ===== */
+    .lcard{background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border-radius:18px;overflow:hidden;margin-bottom:10px;box-shadow:0 2px 8px rgba(0,0,0,.08);}
+    .litem{display:flex;align-items:center;padding:14px 16px;gap:12px;min-height:64px;cursor:pointer;transition:background .15s;}
+    .litem:active{background:rgba(0,0,0,.04);}
+    .litem+.litem{border-top:1px solid rgba(0,0,0,.06);}
+    .li-icon{width:48px;height:48px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;}
+    .li-info{flex:1;}
+    .li-chev{font-size:20px;color:#ccc;flex-shrink:0;}
+    .li-toggle{width:56px;height:32px;border-radius:16px;background:#D1D5DB;position:relative;cursor:pointer;transition:background .3s;flex-shrink:0;}
+    .li-toggle.on{background:#4ADE80;}
+    .li-toggle::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15);transition:transform .3s;}
+    .li-toggle.on::after{transform:translateX(24px);}
+    .sub-label{margin:8px 0 6px 4px;color:rgba(255,255,255,.75);text-shadow:0 1px 2px rgba(0,0,0,.1);}
+
+    /* 子页滑块 */
+    .sub-slider{display:flex;align-items:center;gap:10px;padding:2px 16px 12px 70px;}
+    .sub-sl-track{flex:1;height:10px;background:#E5E7EB;border-radius:5px;position:relative;cursor:pointer;}
+    .sub-sl-fill{height:100%;border-radius:5px;transition:width .15s;}
+    .sub-sl-thumb{position:absolute;top:50%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer;}
+
+    /* ==============================================================
+       工坊  (字号: 22px bold / 14px regular)
+    ============================================================== */
+    .ws{background:linear-gradient(135deg,#7c3aed,#f0abfc);}
+    .ws .bk-btn{font-size:16px;font-weight:400;}
+    .ws .pg-title{font-size:26px;font-weight:700;}
+
+    /* 星星 */
+
+
+
+
+    /* 轮播：slot 660px，左右自然露出邻卡 */
+    .ws .track{transition:transform .45s cubic-bezier(.22,.68,.32,1);}
+    .ws-slot{flex:0 0 660px;height:100%;display:flex;align-items:center;justify-content:center;padding:8px 10px;}
+    .ws-card{width:100%;height:100%;border-radius:26px;overflow:hidden;position:relative;box-shadow:0 6px 28px rgba(0,0,0,.35);cursor:pointer;transition:transform .15s;}
+    .ws-card:active{transform:scale(.97);}
+    .ws-card-bg{width:100%;height:100%;display:flex;align-items:center;justify-content:center;position:relative;}
+    .ws-card-emoji{font-size:120px;filter:drop-shadow(0 6px 16px rgba(0,0,0,.15));}
+    .ws-card-foot{position:absolute;bottom:0;left:0;right:0;padding:20px 24px;background:linear-gradient(transparent,rgba(0,0,0,.65));display:flex;align-items:center;justify-content:space-between;}
+    .ws-card-name{font-size:26px;font-weight:700;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.4);}
+    .ws-card-sub{font-size:16px;font-weight:400;color:rgba(255,255,255,.7);margin-top:2px;}
+    .ws-try{background:linear-gradient(180deg,#FFD700,#FFB800);border:none;border-radius:20px;padding:10px 24px;font-family:inherit;font-size:16px;font-weight:700;color:#333;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2);transition:transform .15s;white-space:nowrap;}
+    .ws-try:active{transform:scale(.93);}
+
+    /* 风格背景 */
+    .bg-clay{background:linear-gradient(135deg,#fbc2eb,#a6c1ee);}
+    .bg-ghibli{background:linear-gradient(135deg,#a8e6cf,#ffd3b6);}
+    .bg-popmart{background:linear-gradient(135deg,#89f7fe,#66a6ff);}
+    .bg-lego{background:linear-gradient(135deg,#f6d365,#fda085);}
+    .bg-watercolor{background:linear-gradient(135deg,#d4c1ec,#ffecd2);}
+    .bg-cartoon{background:linear-gradient(135deg,#ff9a9e,#ff99ac);}
+
+    /* ==============================================================
+       设置  (字号: 18px bold / 13px regular)
+    ============================================================== */
+    .st{background:linear-gradient(180deg,#4BA3E3,#b5dfb5);}
+    .st .bk-btn{font-size:16px;font-weight:400;}
+    .st .pg-title{font-size:24px;font-weight:700;}
+    .st .dot{background:rgba(0,0,0,.2);}
+    .st .dot.on{width:28px;border-radius:5px;background:rgba(0,0,0,.5);}
+    .st .sub-label{font-size:16px;font-weight:400;}
+
+    /* 子页字号继承 */
+    .st .subpg .bk-btn{font-size:16px;font-weight:400;}
+    .st .subpg .pg-title{font-size:24px;font-weight:700;}
+    .st .li-info .st-li-l{font-size:24px;font-weight:700;color:#333;}
+    .st .li-info .st-li-v{font-size:16px;font-weight:400;color:#888;margin-top:4px;}
+    .st .sub-slider span{font-size:24px;}
+
+    .st .track{transition:transform .45s cubic-bezier(.22,.68,.32,1);}
+    .st-slot{flex:0 0 var(--W);height:100%;display:flex;align-items:center;justify-content:center;padding:8px 20px;}
+    .st-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:14px;width:100%;height:100%;}
+    .st-blk{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(240,235,228,.95));border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;transition:transform .15s,box-shadow .15s;box-shadow:0 4px 14px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.06);padding:10px;position:relative;border:1px solid rgba(255,255,255,.6);}
+    .st-blk:active{transform:scale(.95);}
+    .st-blk-icon{width:64px;height:64px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:34px;}
+    .st-blk-icon.blue{background:linear-gradient(135deg,#60A5FA,#3B82F6);}
+    .st-blk-icon.green{background:linear-gradient(135deg,#4ADE80,#22C55E);}
+    .st-blk-icon.yellow{background:linear-gradient(135deg,#FBBF24,#F59E0B);}
+    .st-blk-icon.purple{background:linear-gradient(135deg,#A78BFA,#8B5CF6);}
+    .st-blk-icon.orange{background:linear-gradient(135deg,#FB923C,#F97316);}
+    .st-blk-icon.gray{background:linear-gradient(135deg,#9CA3AF,#6B7280);}
+    .st-blk-icon.teal{background:linear-gradient(135deg,#2DD4BF,#14B8A6);}
+    .st-blk-label{font-size:24px;font-weight:700;color:#333;text-align:center;line-height:1.2;margin-top:4px;}
+    .st-blk-val{font-size:16px;font-weight:400;color:#888;text-align:center;margin-top:2px;}
+    .st-blk-tgl{position:absolute;top:10px;right:12px;width:52px;height:28px;border-radius:14px;background:#D1D5DB;cursor:pointer;transition:background .3s;}
+    .st-blk-tgl.on{background:#4ADE80;}
+    .st-blk-tgl::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15);transition:transform .3s;}
+    .st-blk-tgl.on::after{transform:translateX(24px);}
+
+    /* ==============================================================
+       背包  (字号: 20px bold / 14px regular)
+    ============================================================== */
+    .bp{background:linear-gradient(180deg,#2d6a4f,#d8f3dc);}
+    .bp .bk-btn{font-size:16px;font-weight:400;}
+    .bp .pg-title{font-size:24px;font-weight:700;}
+    .bp .dot{background:rgba(0,0,0,.2);}
+    .bp .dot.on{width:28px;border-radius:5px;background:rgba(0,0,0,.5);}
+
+    .bp .track{transition:transform .45s cubic-bezier(.22,.68,.32,1);}
+    .bp-slot{flex:0 0 var(--W);height:100%;display:flex;align-items:stretch;justify-content:center;padding:4px 16px;}
+
+    /* 2×2 照片网格 */
+    .bp-photo-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;width:100%;height:100%;}
+    .bp-photo{border-radius:18px;overflow:hidden;position:relative;cursor:pointer;transition:transform .15s;display:flex;align-items:center;justify-content:center;font-size:56px;}
+    .bp-photo:active{transform:scale(.96);}
+    .bp-photo-tag{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.5);border-radius:8px;padding:3px 8px;font-size:16px;font-weight:400;color:#fff;}
+
+    /* 2×3 图鉴网格 */
+    .bp-guide-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;width:100%;height:100%;}
+    .bp-guide{background:rgba(255,255,255,.88);border-radius:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .15s;box-shadow:0 2px 8px rgba(0,0,0,.08);position:relative;overflow:hidden;}
+    .bp-guide:active{transform:scale(.95);}
+    .bp-guide-emoji{font-size:90px;}
+    .bp-guide-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.5));padding:6px 10px;display:flex;align-items:baseline;justify-content:space-between;}
+    .bp-guide-name{font-size:24px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.4);}
+    .bp-guide-count{font-size:16px;font-weight:400;color:rgba(255,255,255,.8);}
+
+    /* 2×3 勋章网格 */
+    .bp-badge-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;width:100%;height:100%;}
+    .bp-badge{border-radius:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .15s;box-shadow:0 2px 8px rgba(0,0,0,.1);position:relative;overflow:hidden;}
+    .bp-badge:active{transform:scale(.95);}
+    .bp-badge-emoji{font-size:90px;}
+    .bp-badge-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.45));padding:6px 10px;text-align:center;}
+    .bp-badge-name{font-size:16px;font-weight:400;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.3);}
+    .bp-badge.locked{opacity:.5;filter:grayscale(.6);}
+
+    /* 2×2 故事卡 */
+    .bp-story-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;width:100%;height:100%;}
+    .bp-story{border-radius:18px;overflow:hidden;position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:56px;transition:transform .15s;}
+    .bp-story:active{transform:scale(.96);}
+    .bp-story-info{position:absolute;bottom:0;left:0;right:0;padding:12px 14px;background:linear-gradient(transparent,rgba(0,0,0,.6));}
+    .bp-story-title{font-size:24px;font-weight:700;color:#fff;}
+    .bp-story-meta{font-size:16px;font-weight:400;color:rgba(255,255,255,.7);margin-top:2px;}
+
+    /* ==============================================================
+       护照  (字号: 20px bold / 14px regular)
+    ============================================================== */
+    .pp{background:linear-gradient(180deg,#d946ef,#fde68a);}
+    .pp .bk-btn{font-size:16px;font-weight:400;}
+    .pp .pg-title{font-size:24px;font-weight:700;}
+    .pp .dot{background:rgba(0,0,0,.2);}
+    .pp .dot.on{width:28px;border-radius:5px;background:rgba(0,0,0,.5);}
+
+    .pp .track{transition:transform .45s cubic-bezier(.22,.68,.32,1);}
+    .pp-slot{flex:0 0 var(--W);height:100%;display:flex;align-items:center;justify-content:center;padding:4px 16px;}
+
+    /* 第1屏：角色战绩卡 */
+    .pp-card{width:100%;height:100%;border-radius:24px;overflow:hidden;position:relative;display:flex;box-shadow:0 6px 28px rgba(0,0,0,.25);}
+    .pp-card-bg{position:absolute;inset:0;background:linear-gradient(135deg,#f97316,#a78bfa);z-index:0;}
+
+
+
+    /* 左侧：角色形象 40% */
+    .pp-left{width:40%;height:100%;position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;}
+    .pp-avatar-wrap{position:relative;}
+    .pp-avatar-frame{width:100px;height:100px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:56px;position:relative;z-index:1;}
+    .pp-frame-ring{position:absolute;inset:-6px;border-radius:50%;border:4px solid;z-index:0;}
+
+    .pp-frame-silver .pp-frame-ring{border-color:#C0C0C0;box-shadow:0 0 16px rgba(192,192,192,.4);}
+    .pp-frame-silver .pp-avatar-frame{background:linear-gradient(135deg,#e8e8e8,#C0C0C0);}
+    .pp-buddy{font-size:44px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.2));}
+    .pp-buddy-name{font-size:16px;font-weight:400;color:rgba(255,255,255,.7);}
+    .pp-streak-badge{display:flex;align-items:center;gap:4px;background:linear-gradient(135deg,#EF4444,#DC2626);border-radius:10px;padding:3px 12px;font-size:16px;font-weight:400;color:#fff;box-shadow:0 2px 8px rgba(239,68,68,.35);}
+
+    /* 右侧：战绩面板 60% */
+    .pp-right{width:60%;height:100%;position:relative;z-index:2;display:flex;flex-direction:column;padding:14px 16px;gap:8px;}
+    .pp-player-name{font-size:24px;font-weight:700;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.3);}
+    .pp-title-badge{align-self:flex-start;background:linear-gradient(135deg,#818CF8,#6366F1);border-radius:8px;padding:3px 12px;font-size:16px;font-weight:400;color:#fff;box-shadow:0 2px 6px rgba(99,102,241,.3);}
+    /* 战绩网格 2×2 */
+    .pp-stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:1;}
+    .pp-stat-cell{background:rgba(255,255,255,.1);border-radius:12px;display:flex;align-items:center;gap:8px;padding:6px 10px;}
+    .pp-stat-icon{font-size:24px;}
+    .pp-stat-info{display:flex;flex-direction:column;}
+    .pp-stat-val{font-size:24px;font-weight:700;color:#fff;}
+    .pp-stat-lbl{font-size:16px;font-weight:400;color:rgba(255,255,255,.6);}
+    /* 经验条 */
+    .pp-xp-section{width:100%;}
+    .pp-xp-bar{width:100%;height:10px;background:rgba(255,255,255,.15);border-radius:5px;overflow:hidden;}
+    .pp-xp-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,#FBBF24,#F59E0B);transition:width .5s;}
+    .pp-xp-row{display:flex;justify-content:space-between;margin-top:3px;}
+    .pp-xp-row span{font-size:16px;font-weight:400;color:rgba(255,255,255,.5);}
+
+    /* 第2屏：统计 2×3 大图标 */
+    .pp-stat-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;width:100%;height:100%;}
+    .pp-stat{border-radius:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden;transition:transform .15s;box-shadow:0 2px 10px rgba(0,0,0,.08);}
+    .pp-stat:active{transform:scale(.95);}
+    .pp-stat-emoji{font-size:80px;}
+    .pp-stat-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.5));padding:6px 10px;display:flex;align-items:baseline;justify-content:space-between;}
+    .pp-stat-num{font-size:24px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.4);}
+    .pp-stat-label{font-size:16px;font-weight:400;color:rgba(255,255,255,.8);}
+
+    /* 第3屏：更多 1×3 大图标卡片 */
+    .pp-entry-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr;gap:12px;width:100%;height:100%;}
+    .pp-entry{border-radius:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden;transition:transform .15s;box-shadow:0 2px 10px rgba(0,0,0,.08);}
+    .pp-entry:active{transform:scale(.95);}
+    .pp-entry-emoji{font-size:90px;}
+    .pp-entry-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.55));padding:10px 12px;text-align:center;}
+    .pp-entry-title{font-size:24px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.4);}
+    .pp-entry-desc{font-size:16px;font-weight:400;color:rgba(255,255,255,.75);margin-top:2px;}
+
+    /* ===== 物理按键 ===== */
+    .hw-row{display:flex;gap:12px;align-items:center;background:#fff;padding:10px 16px;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.08);}
+    .hw-g{display:flex;flex-direction:column;align-items:center;gap:2px;}
+    .hw-b{width:46px;height:46px;border-radius:12px;border:none;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.12);transition:transform .1s;}
+    .hw-b:active{transform:scale(.9);}
+    .hw-l{font-size:10px;color:#999;}
+    .hw-sht{background:linear-gradient(180deg,#EF4444,#DC2626);color:#fff;font-weight:700;font-size:13px;}
+    .hw-ai{background:linear-gradient(135deg,#818CF8,#6366F1);color:#fff;}
+    .hw-ptt{background:linear-gradient(180deg,#FFE135,#FFD700);}
+    .hw-vol{background:linear-gradient(180deg,#E5E5E5,#CCC);width:40px;height:40px;}
+    .hw-pwr{background:linear-gradient(180deg,#555,#333);color:#FF6B6B;width:40px;height:40px;}
+    .hw-div{width:1px;height:28px;background:#E5E5E5;}
+
+    /* ==============================================================
+       物种列表 & 详情 (字号: 20px bold / 14px regular, 继承背包)
+    ============================================================== */
+    .sp-sub{position:absolute;inset:0;z-index:20;background:linear-gradient(180deg,#2d6a4f,#d8f3dc);transform:translateX(100%);transition:transform .35s cubic-bezier(.22,.68,.32,1);}
+    .sp-sub.show{transform:translateX(0);}
+    .sp-sub .bk-btn{font-size:16px;font-weight:400;}
+    .sp-sub .pg-title{font-size:24px;font-weight:700;}
+    .sp-sub-title{position:absolute;left:50%;transform:translateX(-50%);font-size:24px;font-weight:700;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.15);}
+
+    .sp-body{position:absolute;top:50px;left:0;right:0;bottom:0;overflow-y:auto;padding:8px 16px;scrollbar-width:none;transition:all .4s cubic-bezier(.25,.8,.25,1);font-size:16px;}
+    .sp-body::-webkit-scrollbar{display:none;}
+    .sp-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
+    .sp-card{aspect-ratio:1;border-radius:18px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden;transition:transform .15s;box-shadow:0 2px 8px rgba(0,0,0,.1);}
+    .sp-card:active{transform:scale(.95);}
+    .sp-card-emoji{font-size:64px;}
+    .sp-card-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.5));padding:4px 8px;text-align:center;}
+    .sp-card-name{font-size:16px;font-weight:400;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.3);}
+
+    /* 详情模式 */
+    .sp-body.detail-mode{padding:0;overflow-y:auto;}
+    .sp-sidebar{width:30%;height:100%;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:6px;scrollbar-width:none;background:rgba(0,0,0,.1);}
+    .sp-sidebar::-webkit-scrollbar{display:none;}
+    .sp-side-card{width:100%;aspect-ratio:5/3;border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;transition:all .15s;box-shadow:0 2px 6px rgba(0,0,0,.1);flex-shrink:0;position:relative;}
+    .sp-side-card:active{transform:scale(.95);}
+    .sp-side-card.active{box-shadow:0 0 0 3px #FFD700;}
+    .sp-side-emoji{font-size:40px;}
+
+    .sp-detail{width:100%;padding:14px 20px;display:flex;flex-direction:column;gap:12px;background:rgba(0,0,0,.12);}
+    .sp-detail::-webkit-scrollbar{display:none;}
+    .sp-detail-name{font-size:24px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.3);}
+    .sp-detail-latin{font-size:16px;font-weight:400;color:rgba(255,255,255,.6);font-style:italic;}
+    /* 分区卡片 */
+    .sp-section{background:rgba(0,0,0,.15);border-radius:14px;padding:10px 12px;}
+    .sp-sec-title{font-size:16px;font-weight:400;color:rgba(255,255,255,.6);margin-bottom:6px;}
+    .sp-fact{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px;}
+    .sp-fact:last-child{margin-bottom:0;}
+    .sp-fact-icon{font-size:20px;flex-shrink:0;line-height:1.2;}
+    .sp-fact-text{font-size:16px;font-weight:400;color:#fff;line-height:1.4;}
+    /* 科学档案表格 */
+    .sp-sci-row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.1);}
+    .sp-sci-row:last-child{border:none;}
+    .sp-sci-label{font-size:16px;font-weight:400;color:rgba(255,255,255,.55);}
+    .sp-sci-val{font-size:16px;font-weight:400;color:#fff;}
+    /* 我的发现 */
+    .sp-disc-row{display:flex;gap:16px;}
+    .sp-disc-item{display:flex;align-items:center;gap:4px;font-size:16px;font-weight:400;color:#fff;}
+
+    /* ==============================================================
+       探险之路 (字号: 20px bold / 14px regular, 继承护照)
+    ============================================================== */
+    .jn-slot{flex:0 0 var(--W);height:100%;display:flex;align-items:stretch;justify-content:center;padding:4px 16px;}
+    .jn-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr;gap:12px;width:100%;height:100%;}
+    .jn-card{border-radius:22px;display:flex;flex-direction:column;cursor:pointer;position:relative;overflow:hidden;transition:transform .15s;box-shadow:0 3px 14px rgba(0,0,0,.2);}
+    .jn-card:active{transform:scale(.95);}
+    /* 上部：图标区 固定60% */
+    .jn-card-top{height:60%;display:flex;align-items:center;justify-content:center;position:relative;}
+    .jn-card-emoji{font-size:100px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.12));}
+    .jn-card-lv{position:absolute;top:8px;left:10px;background:rgba(0,0,0,.25);backdrop-filter:blur(4px);border-radius:8px;padding:2px 10px;font-size:16px;font-weight:400;color:#fff;}
+    /* 下部：信息面板 固定40% */
+    .jn-card-info{height:40%;background:rgba(255,255,255,.92);padding:8px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;}
+    .jn-card-name{font-size:24px;font-weight:700;color:#333;text-align:center;line-height:1.1;}
+    /* 特权标签行 */
+    .jn-card-perks{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;}
+    .jn-perk{display:flex;align-items:center;gap:3px;background:rgba(0,0,0,.06);border-radius:6px;padding:2px 8px;font-size:16px;font-weight:400;color:#555;}
+    .jn-perk-icon{font-size:16px;}
+    /* 状态 */
+    .jn-card.locked{opacity:.4;filter:grayscale(.5);}
+    .jn-card.locked .jn-card-info{background:rgba(200,200,200,.9);}
+    .jn-card.current{box-shadow:0 0 0 4px #FFD700,0 0 20px rgba(255,215,0,.4),0 4px 16px rgba(255,215,0,.3);}
+    .jn-card.current::before{content:'⭐ 当前';position:absolute;top:8px;right:10px;background:linear-gradient(135deg,#FFD700,#FFB800);border-radius:8px;padding:2px 10px;font-size:16px;font-weight:700;color:#333;z-index:2;}
+
+
+    /* ==============================================================
+       爷爷的信 (字号: 20px bold / 14px regular, 继承护照)
+    ============================================================== */
+    .lt-slot{flex:0 0 var(--W);height:100%;display:flex;align-items:stretch;justify-content:center;padding:4px 16px;}
+    .lt-grid{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr;gap:12px;width:100%;height:100%;}
+    .lt-card{border-radius:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;overflow:hidden;transition:transform .15s;box-shadow:0 3px 14px rgba(0,0,0,.2);}
+    .lt-card:active{transform:scale(.95);}
+    .lt-card-emoji{font-size:80px;}
+    .lt-card-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,.55));padding:8px 10px;text-align:center;}
+    .lt-card-title{font-size:24px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.4);}
+    .lt-card-hint{font-size:16px;font-weight:400;color:rgba(255,255,255,.65);margin-top:1px;}
+    .lt-card.locked{opacity:.35;filter:grayscale(.4);}
+    .lt-card-new{position:absolute;top:10px;right:10px;background:linear-gradient(135deg,#EF4444,#DC2626);border-radius:8px;padding:3px 10px;font-size:16px;font-weight:400;color:#fff;z-index:2;}
+
+    /* ==============================================================
+       Photo Preview 识别 (字号: 22px bold / 14px regular)
+    ============================================================== */
+    .pv{background:linear-gradient(135deg,#1e3a5f,#2d6a4f);}
+    .pv .bk-btn{font-size:16px;font-weight:400;}
+
+    /* 照片区 */
+    .pv-photo{position:absolute;top:0;left:0;width:100%;height:100%;transition:all .6s cubic-bezier(.25,.8,.25,1);overflow:hidden;z-index:1;}
+    .pv-photo.split{width:42%;border-radius:0 24px 24px 0;box-shadow:4px 0 20px rgba(0,0,0,.3);}
+    .pv-photo svg{width:100%;height:100%;display:block;}
+    .pv-bk{position:absolute;top:10px;left:12px;z-index:20;}
+    .pv-del{position:absolute;top:10px;right:12px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);border:none;border-radius:50%;width:40px;height:40px;color:#fff;font-size:18px;cursor:pointer;z-index:20;display:flex;align-items:center;justify-content:center;transition:opacity .3s;}
+    .pv-del:active{background:rgba(0,0,0,.5);}
+
+    /* 扫描线 */
+    .pv-scanline{position:absolute;left:0;right:0;height:3px;background:#818CF8;z-index:10;opacity:0;transition:opacity .3s;}
+    .pv-scanline.on{opacity:1;}
+
+
+    /* 识别中底部条 */
+    .pv-scanbar{position:absolute;bottom:0;left:0;right:0;height:64px;background:linear-gradient(transparent,rgba(0,0,0,.7));display:flex;align-items:center;justify-content:center;gap:12px;z-index:10;opacity:0;pointer-events:none;transition:opacity .4s;}
+    .pv-scanbar.on{opacity:1;}
+    .pv-scanbar-icon{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#818CF8,#6366F1);display:flex;align-items:center;justify-content:center;font-size:20px;}
+
+    .pv-scanbar-text{font-size:16px;font-weight:400;color:rgba(255,255,255,.9);}
+
+    /* 全屏操作栏 */
+    .pv-fsbar{position:absolute;bottom:16px;left:0;right:0;display:flex;justify-content:center;gap:16px;z-index:10;transition:opacity .3s;}
+    .pv-fsbar.off{opacity:0;pointer-events:none;}
+    .pv-fsbtn{border:none;border-radius:18px;padding:14px 36px;font-family:inherit;font-size:22px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 4px 14px rgba(0,0,0,.2);transition:transform .15s;}
+    .pv-fsbtn:active{transform:scale(.95);}
+    .pv-fsbtn-scan{background:linear-gradient(180deg,#FFD700,#FFB800);color:#333;}
+    .pv-fsbtn-retry{background:rgba(255,255,255,.9);color:#333;}
+
+    /* 右侧结果区 */
+    .pv-result{position:absolute;top:0;right:0;width:58%;height:100%;padding:16px 20px;display:flex;flex-direction:column;justify-content:center;gap:14px;opacity:0;transform:translateX(40px);transition:all .5s cubic-bezier(.25,.8,.25,1) .2s;pointer-events:none;z-index:5;}
+    .pv-result.on{opacity:1;transform:translateX(0);pointer-events:auto;}
+    .pv-newtag{align-self:flex-start;background:linear-gradient(135deg,#FFD700,#F59E0B);border-radius:12px;padding:6px 16px;font-size:16px;font-weight:400;color:#fff;display:flex;align-items:center;gap:6px;box-shadow:0 2px 10px rgba(245,158,11,.35);}
+
+    .pv-sp-name{font-size:26px;font-weight:700;color:#fff;display:flex;align-items:center;gap:10px;text-shadow:0 2px 6px rgba(0,0,0,.3);}
+    .pv-sp-emoji{font-size:36px;}
+    .pv-sp-cats{display:flex;gap:8px;flex-wrap:wrap;}
+    .pv-cat{background:rgba(255,255,255,.12);border-radius:10px;padding:5px 14px;font-size:16px;font-weight:400;color:rgba(255,255,255,.8);}
+    .pv-sp-desc{font-size:16px;font-weight:400;color:rgba(255,255,255,.7);line-height:1.5;}
+    .pv-actions{display:flex;gap:12px;margin-top:6px;}
+    .pv-actbtn{flex:1;border:none;border-radius:18px;padding:14px 0;font-family:inherit;font-size:22px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .15s;box-shadow:0 3px 12px rgba(0,0,0,.15);}
+    .pv-actbtn:active{transform:scale(.95);}
+    .pv-actbtn-talk{background:linear-gradient(135deg,#818CF8,#6366F1);color:#fff;}
+    .pv-actbtn-art{background:linear-gradient(180deg,#FFD700,#FFB800);color:#333;}
+
+    /* ==============================================================
+       开机引导 (字号: 24px bold / 16px regular)
+    ============================================================== */
+    .ob{overflow:hidden;}
+    .ob-step{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .4s;}
+    .ob-step.on{opacity:1;pointer-events:auto;}
+
+    /* 步骤1：开机动画 */
+    
+    .ob-logo{font-size:80px;filter:drop-shadow(0 6px 16px rgba(0,0,0,.2));}
+    .ob-brand{font-size:24px;font-weight:700;color:#fff;margin-top:12px;text-shadow:0 2px 8px rgba(0,0,0,.2);}
+    .ob-brand-sub{font-size:16px;font-weight:400;color:rgba(255,255,255,.6);margin-top:4px;}
+
+    /* 步骤2：欢迎页 */
+    
+    .ob-welcome-icon{font-size:100px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.15));}
+    .ob-welcome-title{font-size:24px;font-weight:700;color:#fff;margin-top:16px;text-shadow:0 2px 6px rgba(0,0,0,.2);}
+    .ob-welcome-desc{font-size:16px;font-weight:400;color:rgba(255,255,255,.8);margin-top:8px;text-align:center;max-width:500px;line-height:1.5;}
+    .ob-btn{border:none;border-radius:20px;padding:14px 48px;font-family:inherit;font-size:24px;font-weight:700;cursor:pointer;margin-top:20px;box-shadow:0 4px 14px rgba(0,0,0,.15);transition:transform .15s;}
+    .ob-btn:active{transform:scale(.95);}
+    .ob-btn-yellow{background:linear-gradient(180deg,#FFD700,#FFB800);color:#333;}
+    .ob-btn-green{background:linear-gradient(180deg,#4ADE80,#22C55E);color:#fff;}
+    .ob-btn-disabled{background:#D1D5DB;color:#999;pointer-events:none;}
+
+    /* 步骤3：WiFi */
+    .ob-wifi{padding:20px 24px;align-items:stretch;justify-content:flex-start;}
+    .ob-wifi-title{font-size:24px;font-weight:700;color:#fff;text-align:center;margin-bottom:12px;}
+    .ob-wifi-desc{font-size:16px;font-weight:400;color:rgba(255,255,255,.7);text-align:center;margin-bottom:16px;}
+    .ob-wifi-list{width:100%;flex:1;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:8px;}
+    .ob-wifi-list::-webkit-scrollbar{display:none;}
+    .ob-wifi-item{background:rgba(255,255,255,.9);border-radius:16px;padding:14px 18px;display:flex;align-items:center;gap:12px;cursor:pointer;transition:transform .15s;min-height:64px;}
+    .ob-wifi-item:active{transform:scale(.98);}
+    .ob-wifi-item.connected{box-shadow:0 0 0 3px #4ADE80;}
+    .ob-wifi-icon{font-size:24px;}
+    .ob-wifi-name{font-size:24px;font-weight:700;color:#333;flex:1;}
+    .ob-wifi-signal{font-size:16px;font-weight:400;color:#888;}
+    .ob-wifi-check{font-size:24px;color:#4ADE80;}
+    .ob-wifi-bottom{width:100%;display:flex;justify-content:center;padding-top:12px;}
+
+    /* WiFi密码弹窗 */
+    .ob-pwd-overlay{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:30;opacity:0;pointer-events:none;transition:opacity .3s;}
+    .ob-pwd-overlay.on{opacity:1;pointer-events:auto;}
+    .ob-pwd-box{background:#fff;border-radius:22px;padding:24px;width:420px;display:flex;flex-direction:column;gap:14px;}
+    .ob-pwd-title{font-size:24px;font-weight:700;color:#333;text-align:center;}
+    .ob-pwd-input{border:2px solid #E5E7EB;border-radius:14px;padding:14px 16px;font-family:inherit;font-size:16px;font-weight:400;outline:none;transition:border-color .2s;}
+    .ob-pwd-input:focus{border-color:#3B82F6;}
+    .ob-pwd-btns{display:flex;gap:12px;}
+    .ob-pwd-btn{flex:1;border:none;border-radius:14px;padding:14px;font-family:inherit;font-size:24px;font-weight:700;cursor:pointer;transition:transform .15s;}
+    .ob-pwd-btn:active{transform:scale(.95);}
+    .ob-pwd-cancel{background:#F3F4F6;color:#666;}
+    .ob-pwd-connect{background:linear-gradient(180deg,#FFD700,#FFB800);color:#333;}
+
+    /* 步骤4：绑定 */
+    
+    .ob-bind-qr{width:200px;height:200px;background:#fff;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:120px;box-shadow:0 6px 24px rgba(0,0,0,.15);}
+    .ob-bind-title{font-size:24px;font-weight:700;color:#fff;margin-top:16px;text-shadow:0 2px 6px rgba(0,0,0,.2);}
+    .ob-bind-desc{font-size:16px;font-weight:400;color:rgba(255,255,255,.75);margin-top:6px;text-align:center;max-width:480px;line-height:1.5;}
+    .ob-bind-waiting{font-size:16px;font-weight:400;color:rgba(255,255,255,.5);margin-top:16px;}
+
+    /* 步骤5：绑定成功 */
+    
+    .ob-done-icon{font-size:100px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.1));}
+    .ob-done-title{font-size:24px;font-weight:700;color:#fff;margin-top:12px;text-shadow:0 2px 6px rgba(0,0,0,.15);}
+    .ob-done-desc{font-size:16px;font-weight:400;color:rgba(255,255,255,.8);margin-top:6px;}
+
+    /* ===== 设计说明 ===== */
+    .note{background:#FEF3C7;border-radius:12px;padding:12px 16px;font-size:12px;color:#92400E;line-height:1.6;max-width:800px;width:100%;}
+    .note b{color:#78350F;}
+  </style>
+</head>
+<body>
+
+  <div class="tabs">
+    <button class="on" onclick="go('ws')">🎨 工坊</button>
+    <button onclick="go('st')">⚙️ 设置</button>
+    <button onclick="go('bp')">🎒 背包</button>
+    <button onclick="go('pp')">📘 护照</button>
+    <button onclick="go('pv')">📷 识别</button>
+    <button onclick="go('ob')">🚀 开机引导</button>
+  </div>
+
+  <div class="dev">
+
+    <!-- ====== 开机引导 ====== -->
+    <div class="pg ob" id="pg-ob">
+
+      <!-- 步骤1：开机动画 -->
+      <div class="ob-step on" id="ob-1" style="background:linear-gradient(135deg,#2e3a59,#4a4e78);">
+        <div class="ob-logo">📸</div>
+        <div class="ob-brand">AI Camera</div>
+        <div class="ob-brand-sub">拍学机</div>
+      </div>
+
+      <!-- 步骤2：欢迎 -->
+      <div class="ob-step" id="ob-2" style="background:linear-gradient(135deg,#4a4e78,#6b7ba8);">
+        <div class="ob-welcome-icon">🌍</div>
+        <div class="ob-welcome-title">你好，小探险家！</div>
+        <div class="ob-welcome-desc">这是一台帮你探索大自然的神奇相机，让我们先做一点小准备吧</div>
+        <button class="ob-btn ob-btn-yellow" onclick="obGo(3)">开始设置 →</button>
+      </div>
+
+      <!-- 步骤3：WiFi -->
+      <div class="ob-step ob-wifi" id="ob-3" style="background:linear-gradient(135deg,#506a8e,#7b9eb8);">
+        <div class="ob-wifi-title">📶 连接网络</div>
+        <div class="ob-wifi-desc">选择一个 WiFi 让相机联网</div>
+        <div class="ob-wifi-list">
+          <div class="ob-wifi-item" id="obw-1" onclick="obWifiClick('obw-1','Home-WiFi')">
+            <div class="ob-wifi-icon">📶</div>
+            <div class="ob-wifi-name">Home-WiFi</div>
+            <div class="ob-wifi-signal">信号强</div>
+          </div>
+          <div class="ob-wifi-item" id="obw-2" onclick="obWifiClick('obw-2','HUAWEI-5G')">
+            <div class="ob-wifi-icon">📶</div>
+            <div class="ob-wifi-name">HUAWEI-5G</div>
+            <div class="ob-wifi-signal">信号强</div>
+          </div>
+          <div class="ob-wifi-item" id="obw-3" onclick="obWifiClick('obw-3','Neighbor')">
+            <div class="ob-wifi-icon">📶</div>
+            <div class="ob-wifi-name">Neighbor</div>
+            <div class="ob-wifi-signal">信号中</div>
+          </div>
+        </div>
+        <div class="ob-wifi-bottom" style="gap:12px;">
+          <button class="ob-btn" style="background:rgba(255,255,255,.2);color:rgba(255,255,255,.7);font-size:16px;padding:10px 24px;" onclick="obGo(4)">跳过</button>
+          <button class="ob-btn ob-btn-disabled" id="ob-wifi-next" onclick="obGo(4)">下一步 →</button>
+        </div>
+
+        <!-- WiFi密码弹窗 -->
+        <div class="ob-pwd-overlay" id="ob-pwd-overlay">
+          <div class="ob-pwd-box">
+            <div class="ob-pwd-title" id="ob-pwd-title">连接 Home-WiFi</div>
+            <input class="ob-pwd-input" type="password" placeholder="输入 WiFi 密码">
+            <div class="ob-pwd-btns">
+              <button class="ob-pwd-btn ob-pwd-cancel" onclick="obPwdClose()">取消</button>
+              <button class="ob-pwd-btn ob-pwd-connect" onclick="obPwdConnect()">连接</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 步骤4：下载 App -->
+      <div class="ob-step" id="ob-4" style="background:linear-gradient(135deg,#6b8fad,#9bbcd4);">
+        <div class="ob-bind-qr">📲</div>
+        <div class="ob-bind-title">下载家长 App</div>
+        <div class="ob-bind-desc">请家长用手机扫描上方二维码，下载 QMox App 并完成注册</div>
+        <button class="ob-btn ob-btn-yellow" style="margin-top:20px;" onclick="obGo(5)">已下载，下一步 →</button>
+      </div>
+
+      <!-- 步骤5：扫码绑定 -->
+      <div class="ob-step" id="ob-5" style="background:linear-gradient(135deg,#7b9eb8,#b0cfe0);">
+        <div class="ob-bind-qr">🔗</div>
+        <div class="ob-bind-title">绑定设备</div>
+        <div class="ob-bind-desc">打开 QMox App，扫描此二维码绑定设备</div>
+        <div class="ob-bind-waiting">⏳ 等待绑定…</div>
+        <button class="ob-btn ob-btn-yellow" style="position:absolute;bottom:16px;right:16px;font-size:16px;padding:8px 20px;margin:0;" onclick="obBindDone()">模拟绑定成功</button>
+      </div>
+
+      <!-- 步骤6：绑定成功 -->
+      <div class="ob-step" id="ob-6" style="background:linear-gradient(135deg,#5ba88c,#a3d4be);">
+        <div class="ob-done-icon">✅</div>
+        <div class="ob-done-title">绑定成功！</div>
+        <div class="ob-done-desc">设备已准备好，即将开始探险之旅…</div>
+      </div>
+    </div>
+
+    <!-- ====== 工坊 ====== -->
+    <div class="pg ws on" id="pg-ws">
+
+      <div class="topbar">
+        <button class="bk-btn"><span>‹</span> 返回</button>
+        <div class="pg-title">✨ 魔法工坊</div>
+      </div>
+      <div class="track-wrap"><div class="track" id="ws-track"></div></div>
+      <div class="dots" id="ws-dots"></div>
+    </div>
+
+    <!-- ====== 设置 ====== -->
+    <div class="pg st" id="pg-st">
+      <div class="topbar">
+        <button class="bk-btn"><span>‹</span> 返回</button>
+        <div class="pg-title">⚙️ 设置</div>
+      </div>
+      <div class="track-wrap"><div class="track" id="st-track"></div></div>
+      <div class="dots" id="st-dots"></div>
+
+      <!-- WiFi 子页 -->
+      <div class="subpg" id="sub-wifi" style="background:linear-gradient(180deg,#4BA3E3,#b5dfb5);">
+        <div class="topbar">
+          <button class="bk-btn" onclick="closeSub('wifi')"><span>‹</span> 返回</button>
+          <div class="pg-title">📶 无线网络</div>
+        </div>
+        <div class="subpg-scroll">
+          <div class="lcard">
+            <div class="litem">
+              <div class="li-icon" style="background:linear-gradient(135deg,#60A5FA,#3B82F6);">📶</div>
+              <div class="li-info"><div class="st-li-l">无线网络</div></div>
+              <div class="li-toggle on" onclick="event.stopPropagation();this.classList.toggle('on')"></div>
+            </div>
+          </div>
+          <div class="sub-label" style="font-size:16px;font-weight:400;">已连接</div>
+          <div class="lcard">
+            <div class="litem">
+              <div class="li-icon" style="background:linear-gradient(135deg,#4ADE80,#22C55E);">✓</div>
+              <div class="li-info"><div class="st-li-l">HUAWEI-Iris</div><div class="st-li-v">已连接 · 信号强</div></div>
+            </div>
+          </div>
+          <div class="sub-label" style="font-size:16px;font-weight:400;">可用网络</div>
+          <div class="lcard">
+            <div class="litem"><div class="li-icon" style="background:linear-gradient(135deg,#9CA3AF,#6B7280);">🔒</div><div class="li-info"><div class="st-li-l">s_WiFi5</div><div class="st-li-v">信号强</div></div><span class="li-chev">›</span></div>
+            <div class="litem"><div class="li-icon" style="background:linear-gradient(135deg,#9CA3AF,#6B7280);">🔒</div><div class="li-info"><div class="st-li-l">HUAWEI-3B1406</div><div class="st-li-v">信号中</div></div><span class="li-chev">›</span></div>
+            <div class="litem"><div class="li-icon" style="background:linear-gradient(135deg,#9CA3AF,#6B7280);">🔒</div><div class="li-info"><div class="st-li-l">31406_WiFi5</div><div class="st-li-v">信号弱</div></div><span class="li-chev">›</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 显示子页 -->
+      <div class="subpg" id="sub-display" style="background:linear-gradient(180deg,#4BA3E3,#b5dfb5);">
+        <div class="topbar">
+          <button class="bk-btn" onclick="closeSub('display')"><span>‹</span> 返回</button>
+          <div class="pg-title">🔆 显示</div>
+        </div>
+        <div class="subpg-scroll">
+          <div class="lcard">
+            <div class="litem" style="padding-bottom:4px;"><div class="li-icon" style="background:linear-gradient(135deg,#FBBF24,#F59E0B);">🔆</div><div class="li-info"><div class="st-li-l">亮度</div></div></div>
+            <div class="sub-slider"><span style="font-size:22px;">🌑</span><div class="sub-sl-track" onclick="doSlider(event,this)"><div class="sub-sl-fill" style="width:70%;background:linear-gradient(90deg,#FBBF24,#FFD700);"></div><div class="sub-sl-thumb" style="left:70%;"></div></div><span style="font-size:22px;">☀️</span></div>
+            <div class="litem"><div class="li-icon" style="background:linear-gradient(135deg,#A78BFA,#8B5CF6);">⏱️</div><div class="li-info"><div class="st-li-l">息屏时间</div><div class="st-li-v">5 分钟</div></div><span class="li-chev">›</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 声音子页 -->
+      <div class="subpg" id="sub-sound" style="background:linear-gradient(180deg,#4BA3E3,#b5dfb5);">
+        <div class="topbar">
+          <button class="bk-btn" onclick="closeSub('sound')"><span>‹</span> 返回</button>
+          <div class="pg-title">🔊 声音</div>
+        </div>
+        <div class="subpg-scroll">
+          <div class="lcard">
+            <div class="litem" style="padding-bottom:4px;"><div class="li-icon" style="background:linear-gradient(135deg,#2DD4BF,#14B8A6);">🔊</div><div class="li-info"><div class="st-li-l">音量</div></div></div>
+            <div class="sub-slider"><span style="font-size:22px;">🔇</span><div class="sub-sl-track" onclick="doSlider(event,this)"><div class="sub-sl-fill" style="width:50%;background:linear-gradient(90deg,#2DD4BF,#14B8A6);"></div><div class="sub-sl-thumb" style="left:50%;"></div></div><span style="font-size:22px;">🔊</span></div>
+            <div class="litem"><div class="li-icon" style="background:linear-gradient(135deg,#FB923C,#F97316);">🎵</div><div class="li-info"><div class="st-li-l">操作音效</div></div><div class="li-toggle on" onclick="event.stopPropagation();this.classList.toggle('on')"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI子页 -->
+      <div class="subpg" id="sub-ai" style="background:linear-gradient(180deg,#4BA3E3,#b5dfb5);">
+        <div class="topbar">
+          <button class="bk-btn" onclick="closeSub('ai')"><span>‹</span> 返回</button>
+          <div class="pg-title">🤖 AI 助手</div>
+        </div>
+        <div class="subpg-scroll">
+          <div class="lcard">
+            <div class="litem"><div class="li-icon" style="background:linear-gradient(135deg,#A78BFA,#8B5CF6);">🤖</div><div class="li-info"><div class="st-li-l">AI 语音</div><div class="st-li-v">咕咕 (猫头鹰)</div></div><span class="li-chev">›</span></div>
+            <div class="litem"><div class="li-icon" style="background:linear-gradient(135deg,#60A5FA,#3B82F6);">🌐</div><div class="li-info"><div class="st-li-l">语言</div><div class="st-li-v">简体中文</div></div><span class="li-chev">›</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== 背包 ====== -->
+    <div class="pg bp" id="pg-bp">
+      <div class="topbar">
+        <button class="bk-btn"><span>‹</span> 返回</button>
+        <div class="pg-title" id="bp-title">📷 探险记录</div>
+      </div>
+      <div class="track-wrap"><div class="track" id="bp-track"></div></div>
+      <div class="dots" id="bp-dots"></div>
+
+      <!-- 物种列表 & 详情子页 -->
+      <div class="sp-sub" id="sub-species">
+        <div class="topbar">
+          <button class="bk-btn" onclick="closeSpecies()"><span>‹</span> 返回</button>
+          <div class="pg-title" id="sp-title" style="font-size:24px;font-weight:700;">🌸 花卉</div>
+        </div>
+        <div class="sp-body" id="sp-body">
+          <div class="sp-grid" id="sp-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== 护照 ====== -->
+    <div class="pg pp" id="pg-pp">
+      <div class="topbar">
+        <button class="bk-btn"><span>‹</span> 返回</button>
+        <div class="pg-title" id="pp-title">📘 探索者护照</div>
+      </div>
+      <div class="track-wrap"><div class="track" id="pp-track"></div></div>
+      <div class="dots" id="pp-dots"></div>
+
+      <!-- 探险之路子页 -->
+      <div class="subpg" id="sub-journey" style="background:linear-gradient(135deg,#7c3aed,#c4b5fd);">
+        <div class="topbar">
+          <button class="bk-btn" onclick="closeSub('journey')"><span>‹</span> 返回</button>
+          <div class="pg-title" id="jn-title">🗺️ 探险之路</div>
+        </div>
+        <div class="track-wrap"><div class="track" id="jn-track"></div></div>
+        <div class="dots" id="jn-dots"></div>
+      </div>
+
+      <!-- 爷爷的信子页 -->
+      <div class="subpg" id="sub-letters" style="background:linear-gradient(135deg,#ea580c,#fdba74);">
+        <div class="topbar">
+          <button class="bk-btn" onclick="closeSub('letters')"><span>‹</span> 返回</button>
+          <div class="pg-title">📜 爷爷的信</div>
+        </div>
+        <div class="track-wrap"><div class="track" id="lt-track"></div></div>
+        <div class="dots" id="lt-dots"></div>
+      </div>
+    </div>
+
+    <!-- ====== Photo Preview 识别 ====== -->
+    <div class="pg pv" id="pg-pv">
+      <!-- 照片区 -->
+      <div class="pv-photo" id="pv-photo">
+        <svg viewBox="0 0 800 480" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <radialGradient id="sun" cx="75%" cy="20%"><stop offset="0%" stop-color="#fff9c4"/><stop offset="100%" stop-color="#81c784" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="800" height="480" fill="#388e3c"/>
+          <rect width="800" height="480" fill="url(#sun)" opacity=".5"/>
+          <ellipse cx="400" cy="520" rx="500" ry="180" fill="#2e7d32"/>
+          <ellipse cx="350" cy="380" rx="60" ry="8" fill="rgba(0,0,0,.15)"/>
+          <!-- 花茎 -->
+          <path d="M350 380 Q340 310 355 240" stroke="#558b2f" stroke-width="5" fill="none"/>
+          <path d="M345 320 Q310 300 290 310" stroke="#558b2f" stroke-width="3" fill="none"/>
+          <ellipse cx="285" cy="312" rx="18" ry="12" fill="#66bb6a"/>
+          <path d="M355 290 Q390 270 400 285" stroke="#558b2f" stroke-width="3" fill="none"/>
+          <ellipse cx="405" cy="287" rx="18" ry="12" fill="#66bb6a"/>
+          <!-- 花 -->
+          <circle cx="355" cy="220" r="28" fill="#ffb300"/>
+          <ellipse cx="355" cy="188" rx="14" ry="20" fill="#ff7043"/>
+          <ellipse cx="380" cy="205" rx="14" ry="20" fill="#ef5350" transform="rotate(72 355 220)"/>
+          <ellipse cx="375" cy="245" rx="14" ry="20" fill="#ff8a65" transform="rotate(144 355 220)"/>
+          <ellipse cx="335" cy="245" rx="14" ry="20" fill="#ff7043" transform="rotate(216 355 220)"/>
+          <ellipse cx="330" cy="205" rx="14" ry="20" fill="#ef5350" transform="rotate(288 355 220)"/>
+          <!-- 瓢虫 -->
+          <ellipse cx="380" cy="260" rx="22" ry="18" fill="#d32f2f"/>
+          <line x1="380" y1="242" x2="380" y2="278" stroke="#1a1a1a" stroke-width="2"/>
+          <circle cx="372" cy="254" r="3.5" fill="#1a1a1a"/>
+          <circle cx="388" cy="254" r="3.5" fill="#1a1a1a"/>
+          <circle cx="374" cy="268" r="3" fill="#1a1a1a"/>
+          <circle cx="386" cy="268" r="3" fill="#1a1a1a"/>
+          <ellipse cx="380" cy="244" rx="10" ry="8" fill="#1a1a1a"/>
+          <circle cx="376" cy="241" r="2.5" fill="#fff"/>
+          <circle cx="384" cy="241" r="2.5" fill="#fff"/>
+          <!-- 触角 -->
+          <path d="M376 237 Q370 225 365 220" stroke="#1a1a1a" stroke-width="1.5" fill="none"/>
+          <path d="M384 237 Q390 225 395 220" stroke="#1a1a1a" stroke-width="1.5" fill="none"/>
+          <circle cx="365" cy="220" r="2" fill="#1a1a1a"/>
+          <circle cx="395" cy="220" r="2" fill="#1a1a1a"/>
+          <!-- 蝴蝶 -->
+          <g transform="translate(550,150) scale(.8)">
+            <ellipse cx="0" cy="0" rx="4" ry="14" fill="#4a148c"/>
+            <ellipse cx="-18" cy="-8" rx="20" ry="14" fill="#ab47bc" opacity=".85" transform="rotate(-15)"/>
+            <ellipse cx="18" cy="-8" rx="20" ry="14" fill="#ab47bc" opacity=".85" transform="rotate(15)"/>
+            <ellipse cx="-12" cy="10" rx="14" ry="10" fill="#ce93d8" opacity=".75" transform="rotate(-10)"/>
+            <ellipse cx="12" cy="10" rx="14" ry="10" fill="#ce93d8" opacity=".75" transform="rotate(10)"/>
+          </g>
+          <!-- 云 -->
+          <ellipse cx="120" cy="60" rx="50" ry="20" fill="rgba(255,255,255,.4)"/>
+          <ellipse cx="100" cy="52" rx="30" ry="18" fill="rgba(255,255,255,.35)"/>
+          <ellipse cx="650" cy="45" rx="40" ry="16" fill="rgba(255,255,255,.3)"/>
+        </svg>
+        <div class="pv-scanline" id="pv-scanline"></div>
+      </div>
+
+      <!-- 返回 & 删除 -->
+      <div class="pv-bk"><button class="bk-btn"><span>‹</span> 返回</button></div>
+      <button class="pv-del" id="pv-del">🗑</button>
+
+      <!-- 识别中底部条 -->
+      <div class="pv-scanbar" id="pv-scanbar">
+        <div class="pv-scanbar-icon">🦉</div>
+        <span class="pv-scanbar-text">咕咕正在识别中…</span>
+      </div>
+
+      <!-- 全屏操作栏 -->
+      <div class="pv-fsbar" id="pv-fsbar">
+        <button class="pv-fsbtn pv-fsbtn-scan" onclick="pvGo('scanning')">🔍 识别一下</button>
+        <button class="pv-fsbtn pv-fsbtn-retry">📷 重拍</button>
+      </div>
+
+      <!-- 右侧结果区 -->
+      <div class="pv-result" id="pv-result">
+        <div class="pv-newtag" id="pv-newtag" style="display:none;">✨ 新发现！</div>
+        <div class="pv-sp-name"><span class="pv-sp-emoji">🐞</span><span>七星瓢虫</span></div>
+        <div class="pv-sp-cats">
+          <span class="pv-cat">🦋 昆虫</span>
+          <span class="pv-cat">🌿 常见</span>
+          <span class="pv-cat">🛡️ 益虫</span>
+        </div>
+        <div class="pv-sp-desc">瓢虫背上的小圆点不是装饰哦！<br>它在告诉小鸟："别吃我，我很难吃！"</div>
+        <div class="pv-actions">
+          <button class="pv-actbtn pv-actbtn-talk">💬 聊一聊</button>
+          <button class="pv-actbtn pv-actbtn-art">🎨 去创作</button>
+        </div>
+      </div>
+
+      <!-- 状态切换（演示子按钮） -->
+      <div style="position:absolute;bottom:4px;right:8px;z-index:30;display:flex;gap:4px;">
+        <button onclick="pvGo('preview')" style="font-size:10px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;cursor:pointer;">预览</button>
+        <button onclick="pvGo('scanning')" style="font-size:10px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;cursor:pointer;">识别中</button>
+        <button onclick="pvGo('result')" style="font-size:10px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;cursor:pointer;">结果</button>
+        <button onclick="pvGo('result-new')" style="font-size:10px;padding:3px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;cursor:pointer;">新发现</button>
+      </div>
+    </div>
+
+  </div>
+  <div class="hw-row">
+    <div class="hw-g"><button class="hw-b hw-sht">●</button><span class="hw-l">快门</span></div>
+    <div class="hw-div"></div>
+    <div class="hw-g"><button class="hw-b hw-ai">🤖</button><span class="hw-l">AI</span></div>
+    <div class="hw-g"><button class="hw-b hw-ptt">🎤</button><span class="hw-l">对讲</span></div>
+    <div class="hw-div"></div>
+    <div class="hw-g"><button class="hw-b hw-vol">＋</button><span class="hw-l">音量+</span></div>
+    <div class="hw-g"><button class="hw-b hw-vol">－</button><span class="hw-l">音量-</span></div>
+    <div class="hw-div"></div>
+    <div class="hw-g"><button class="hw-b hw-pwr">⏻</button><span class="hw-l">电源</span></div>
+  </div>
+
+  <div class="note">
+    <b>V4 重构要点：</b><br>
+    📏 <b>字号规则</b>：每页严格 2 字号 → 工坊 22px粗/14px细 | 设置 18px粗/13px细 | 背包 20px粗/14px细 | 护照 20px粗/14px细<br>
+    🎨 <b>工坊</b>：slot 缩窄到 660px，邻卡自然露出约 70px，一眼可知可滑动<br>
+    ⚙️ <b>设置</b>：2×3 块状网格，两屏各6项。点块进子页（右推动画）<br>
+    🎒 <b>背包</b>：去 Tab，改 4 屏滑动 → 探险记录(2×2) / 我的发现(2×3) / 勋章(2×3) / 故事(2×2)<br>
+    📘 <b>护照</b>：去信息堆叠，改 3 屏 → 身份卡(撑满) / 我的数据(2×3) / 更多入口(3行大卡)<br>
+    📷 <b>识别</b>：去浮层，改全屏→分屏自然过渡。预览→扫描动画→照片缩左42%+右侧滑入结果卡<br>
+    🗺️ <b>探险之路</b>：10级，每屏3张大卡片(4页)。已过彩色/当前金边脉冲/未来灰锁。默认定位到当前等级<br>
+    📜 <b>爷爷的信</b>：15封，每屏3张(5页)。已读📖/新📨带红标/未解锁灰色信封+解锁条件
+  </div>
+
+<script>
+// ===== 数据 =====
+const wsData = [
+  {name:'软萌粘土风',emoji:'🧸',bg:'bg-clay',sub:'把照片变成可爱粘土'},
+  {name:'吉卜力手绘',emoji:'🏔️',bg:'bg-ghibli',sub:'宫崎骏的魔法世界'},
+  {name:'泡泡玛特风',emoji:'🫧',bg:'bg-popmart',sub:'潮玩公仔风格'},
+  {name:'乐高像素风',emoji:'🧱',bg:'bg-lego',sub:'积木拼出的世界'},
+  {name:'水彩童话',emoji:'🎨',bg:'bg-watercolor',sub:'像画在纸上一样'},
+  {name:'漫画卡通',emoji:'💥',bg:'bg-cartoon',sub:'变身漫画主角'},
+];
+const stData = [
+  [{icon:'📶',color:'blue',label:'无线网络',val:'HUAWEI-Iris',sub:'wifi'},{icon:'📡',color:'green',label:'移动网络',val:'已开启',toggle:true},{icon:'🔆',color:'yellow',label:'亮度',val:'70%',sub:'display'},{icon:'🔊',color:'teal',label:'声音',val:'音量 50%',sub:'sound'},{icon:'🤖',color:'purple',label:'AI 助手',val:'咕咕',sub:'ai'},{icon:'🌐',color:'blue',label:'语言',val:'简体中文'}],
+  [{icon:'⏱️',color:'purple',label:'息屏时间',val:'5 分钟'},{icon:'🎵',color:'orange',label:'操作音效',val:'已开启',toggle:true},{icon:'💾',color:'orange',label:'存储空间',val:'12.3 / 32 GB'},{icon:'🔋',color:'green',label:'电量',val:'87%'},{icon:'🦉',color:'yellow',label:'探险教程',val:'重温引导'},{icon:'ℹ️',color:'gray',label:'关于设备',val:'v1.0.3'}],
+];
+let wsIdx=0, stIdx=0, bpIdx=0, ppIdx=0;
+
+// ===== 页面切换 =====
+function go(id){
+  document.querySelectorAll('.pg').forEach(p=>p.classList.remove('on'));
+  document.getElementById('pg-'+id).classList.add('on');
+  const ids=['ws','st','bp','pp','pv','ob'];
+  document.querySelectorAll('.tabs button').forEach((b,i)=>b.classList.toggle('on',ids[i]===id));
+  document.querySelectorAll('.subpg').forEach(s=>s.classList.remove('show'));
+  if(id==='pv') pvGo('preview');
+  if(id==='ob') obGo(1);
+}
+
+// ===== 工坊 =====
+function initWS(){
+  const track=document.getElementById('ws-track');
+  wsData.forEach(d=>{
+    const sl=document.createElement('div');sl.className='ws-slot';
+    sl.innerHTML=`<div class="ws-card"><div class="ws-card-bg ${d.bg}"><span class="ws-card-emoji">${d.emoji}</span><div class="ws-card-foot"><div><div class="ws-card-name">${d.name}</div><div class="ws-card-sub">${d.sub}</div></div><button class="ws-try">试试看 →</button></div></div></div>`;
+    track.appendChild(sl);
+  });
+  makeDots('ws-dots',wsData.length,0);
+  updateTrack('ws-track',wsIdx,660,70);
+  initSwipe(document.querySelector('.ws .track-wrap'),d=>{wsIdx=clamp(wsIdx+d,0,wsData.length-1);updateTrack('ws-track',wsIdx,660,70);updDots('ws-dots',wsIdx);});
+}
+
+// ===== 设置 =====
+function initST(){
+  const track=document.getElementById('st-track');
+  stData.forEach(screen=>{
+    const sl=document.createElement('div');sl.className='st-slot';
+    const g=document.createElement('div');g.className='st-grid';
+    screen.forEach(it=>{
+      const b=document.createElement('div');b.className='st-blk';
+      if(it.sub) b.onclick=()=>openSub(it.sub);
+      let tgl='';
+      if(it.toggle){tgl='<div class="st-blk-tgl on" onclick="event.stopPropagation();this.classList.toggle(\'on\');"></div>';b.onclick=null;}
+      b.innerHTML=`${tgl}<div class="st-blk-icon ${it.color}">${it.icon}</div><div class="st-blk-label">${it.label}</div><div class="st-blk-val">${it.val||''}</div>`;
+      g.appendChild(b);
+    });
+    sl.appendChild(g);track.appendChild(sl);
+  });
+  makeDots('st-dots',stData.length,0);
+  updateTrack('st-track',stIdx,800,0);
+  initSwipe(document.querySelector('.st .track-wrap'),d=>{stIdx=clamp(stIdx+d,0,stData.length-1);updateTrack('st-track',stIdx,800,0);updDots('st-dots',stIdx);});
+}
+
+// ===== 背包 =====
+function initBP(){
+  const track=document.getElementById('bp-track');
+
+  // 屏1: 探险记录
+  const s1=mkSlot('bp-slot');
+  s1.innerHTML=`<div class="bp-photo-grid">
+      <div class="bp-photo" style="background:linear-gradient(135deg,#fef3c7,#fde68a);">🌻<div class="bp-photo-tag">照片</div></div>
+      <div class="bp-photo" style="background:linear-gradient(135deg,#dbeafe,#bfdbfe);">🦋<div class="bp-photo-tag">🎨 作品</div></div>
+      <div class="bp-photo" style="background:linear-gradient(135deg,#d1fae5,#a7f3d0);">🦎<div class="bp-photo-tag">照片</div></div>
+      <div class="bp-photo" style="background:linear-gradient(135deg,#fce7f3,#fbcfe8);">🐞<div class="bp-photo-tag">🎨 作品</div></div>
+    </div>`;
+  track.appendChild(s1);
+
+  // 屏2: 我的发现
+  const s2=mkSlot('bp-slot');
+  s2.innerHTML=`<div class="bp-guide-grid">
+      <div class="bp-guide" onclick="openSpeciesList('flower')"><div class="bp-guide-emoji">🌸</div><div class="bp-guide-overlay"><div class="bp-guide-name">花卉</div><div class="bp-guide-count">5 种</div></div></div>
+      <div class="bp-guide" onclick="openSpeciesList('insect')"><div class="bp-guide-emoji">🦋</div><div class="bp-guide-overlay"><div class="bp-guide-name">昆虫</div><div class="bp-guide-count">3 种</div></div></div>
+      <div class="bp-guide" onclick="openSpeciesList('rock')"><div class="bp-guide-emoji">🪨</div><div class="bp-guide-overlay"><div class="bp-guide-name">岩石</div><div class="bp-guide-count">2 种</div></div></div>
+      <div class="bp-guide" onclick="openSpeciesList('leaf')"><div class="bp-guide-emoji">🍂</div><div class="bp-guide-overlay"><div class="bp-guide-name">落叶</div><div class="bp-guide-count">4 种</div></div></div>
+      <div class="bp-guide" onclick="openSpeciesList('animal')"><div class="bp-guide-emoji">🐿️</div><div class="bp-guide-overlay"><div class="bp-guide-name">动物</div><div class="bp-guide-count">1 种</div></div></div>
+      <div class="bp-guide" onclick="openSpeciesList('mushroom')"><div class="bp-guide-emoji">🍄</div><div class="bp-guide-overlay"><div class="bp-guide-name">蘑菇</div><div class="bp-guide-count">2 种</div></div></div>
+    </div>`;
+  track.appendChild(s2);
+
+  // 屏3: 勋章
+  const s3=mkSlot('bp-slot');
+  s3.innerHTML=`<div class="bp-badge-grid">
+      <div class="bp-badge" style="background:linear-gradient(135deg,#FFD700,#F59E0B);"><div class="bp-badge-emoji">⭐</div><div class="bp-badge-overlay"><div class="bp-badge-name">初次发现</div></div></div>
+      <div class="bp-badge" style="background:linear-gradient(135deg,#818CF8,#6366F1);"><div class="bp-badge-emoji">🏆</div><div class="bp-badge-overlay"><div class="bp-badge-name">探索者</div></div></div>
+      <div class="bp-badge" style="background:linear-gradient(135deg,#F472B6,#EC4899);"><div class="bp-badge-emoji">🎯</div><div class="bp-badge-overlay"><div class="bp-badge-name">火眼金睛</div></div></div>
+      <div class="bp-badge locked" style="background:linear-gradient(135deg,#9CA3AF,#6B7280);"><div class="bp-badge-emoji">🔬</div><div class="bp-badge-overlay"><div class="bp-badge-name">小科学家</div></div></div>
+      <div class="bp-badge locked" style="background:linear-gradient(135deg,#9CA3AF,#6B7280);"><div class="bp-badge-emoji">🎨</div><div class="bp-badge-overlay"><div class="bp-badge-name">小艺术家</div></div></div>
+      <div class="bp-badge locked" style="background:linear-gradient(135deg,#9CA3AF,#6B7280);"><div class="bp-badge-emoji">📚</div><div class="bp-badge-overlay"><div class="bp-badge-name">收藏家</div></div></div>
+    </div>`;
+  track.appendChild(s3);
+
+  // 屏4: 故事
+  const s4=mkSlot('bp-slot');
+  s4.innerHTML=`<div class="bp-story-grid">
+      <div class="bp-story" style="background:linear-gradient(135deg,#fef3c7,#fde68a);">🐞<div class="bp-story-info"><div class="bp-story-title">瓢虫冒险</div><div class="bp-story-meta">🦸 冒险故事</div></div></div>
+      <div class="bp-story" style="background:linear-gradient(135deg,#dbeafe,#bfdbfe);">🦋<div class="bp-story-info"><div class="bp-story-title">蝴蝶之梦</div><div class="bp-story-meta">😴 睡前故事</div></div></div>
+      <div class="bp-story" style="background:linear-gradient(135deg,#d1fae5,#a7f3d0);">🐸<div class="bp-story-info"><div class="bp-story-title">呆呆青蛙</div><div class="bp-story-meta">😂 搞笑故事</div></div></div>
+      <div class="bp-story" style="background:linear-gradient(135deg,#fce7f3,#fbcfe8);">🌸<div class="bp-story-info"><div class="bp-story-title">樱花魔法</div><div class="bp-story-meta">🦸 冒险故事</div></div></div>
+    </div>`;
+  track.appendChild(s4);
+
+  const bpTitles=['📷 探险记录','🦋 我的发现','🏅 我的勋章','📖 我的故事'];
+  makeDots('bp-dots',4,0);
+  updateTrack('bp-track',bpIdx,800,0);
+  initSwipe(document.querySelector('.bp .track-wrap'),d=>{bpIdx=clamp(bpIdx+d,0,3);updateTrack('bp-track',bpIdx,800,0);updDots('bp-dots',bpIdx);document.getElementById('bp-title').textContent=bpTitles[bpIdx];});
+}
+
+// ===== 护照 =====
+function initPP(){
+  const track=document.getElementById('pp-track');
+
+  // 屏1: 角色战绩卡
+  const s1=mkSlot('pp-slot');
+  s1.innerHTML=`<div class="pp-card">
+    <div class="pp-card-bg"></div>
+
+    <!-- 左侧：角色形象 -->
+    <div class="pp-left">
+      <div class="pp-avatar-wrap pp-frame-silver">
+        <div class="pp-frame-ring"></div>
+        <div class="pp-avatar-frame">🧒</div>
+      </div>
+      <div class="pp-buddy">🦊</div>
+      <div class="pp-buddy-name">捣蛋狐 · 同行中</div>
+    </div>
+    <!-- 右侧：战绩面板 -->
+    <div class="pp-right">
+      <div class="pp-player-name">自然小侦探</div>
+      <div class="pp-title-badge">丛林游侠 · Lv.5</div>
+      <div class="pp-stats-grid">
+        <div class="pp-stat-cell"><div class="pp-stat-icon">🔥</div><div class="pp-stat-info"><div class="pp-stat-val">7 天</div><div class="pp-stat-lbl">连续探索</div></div></div>
+        <div class="pp-stat-cell"><div class="pp-stat-icon">💎</div><div class="pp-stat-info"><div class="pp-stat-val">紫水晶</div><div class="pp-stat-lbl">最稀有发现</div></div></div>
+        <div class="pp-stat-cell"><div class="pp-stat-icon">🦉</div><div class="pp-stat-info"><div class="pp-stat-val">5 / 8</div><div class="pp-stat-lbl">伙伴解锁</div></div></div>
+        <div class="pp-stat-cell"><div class="pp-stat-icon">🎨</div><div class="pp-stat-info"><div class="pp-stat-val">皮克斯</div><div class="pp-stat-lbl">最新风格</div></div></div>
+      </div>
+      <div class="pp-xp-section">
+        <div class="pp-xp-bar"><div class="pp-xp-fill" style="width:71%;"></div></div>
+        <div class="pp-xp-row"><span>Lv.5</span><span>71%</span><span>→ Lv.6</span></div>
+      </div>
+    </div>
+  </div>`;
+  track.appendChild(s1);
+
+  // 屏2: 数据汇总（纯累积量）
+  const s2=mkSlot('pp-slot');
+  s2.innerHTML=`<div class="pp-stat-grid">
+    <div class="pp-stat" style="background:linear-gradient(135deg,#fef3c7,#fde68a);"><div class="pp-stat-emoji">⭐</div><div class="pp-stat-overlay"><div class="pp-stat-num">1,280</div><div class="pp-stat-label">自然之语</div></div></div>
+    <div class="pp-stat" style="background:linear-gradient(135deg,#dbeafe,#93c5fd);"><div class="pp-stat-emoji">📸</div><div class="pp-stat-overlay"><div class="pp-stat-num">128</div><div class="pp-stat-label">张照片</div></div></div>
+    <div class="pp-stat" style="background:linear-gradient(135deg,#d1fae5,#6ee7b7);"><div class="pp-stat-emoji">🦋</div><div class="pp-stat-overlay"><div class="pp-stat-num">23</div><div class="pp-stat-label">种发现</div></div></div>
+    <div class="pp-stat" style="background:linear-gradient(135deg,#fce7f3,#f9a8d4);"><div class="pp-stat-emoji">🎖️</div><div class="pp-stat-overlay"><div class="pp-stat-num">8</div><div class="pp-stat-label">枚勋章</div></div></div>
+    <div class="pp-stat" style="background:linear-gradient(135deg,#e0e7ff,#a5b4fc);"><div class="pp-stat-emoji">🔭</div><div class="pp-stat-overlay"><div class="pp-stat-num">15</div><div class="pp-stat-label">个任务</div></div></div>
+    <div class="pp-stat" style="background:linear-gradient(135deg,#fef9c3,#fcd34d);"><div class="pp-stat-emoji">🎨</div><div class="pp-stat-overlay"><div class="pp-stat-num">12</div><div class="pp-stat-label">件作品</div></div></div>
+  </div>`;
+  track.appendChild(s2);
+
+  // 屏3: 更多入口
+  const s3=mkSlot('pp-slot');
+  s3.innerHTML=`<div class="pp-entry-grid">
+    <div class="pp-entry" style="background:linear-gradient(135deg,#fef9c3,#fbbf24);" onclick="openSub('journey')">
+      <div class="pp-entry-emoji">🗺️</div>
+      <div class="pp-entry-overlay"><div class="pp-entry-title">探险之路</div><div class="pp-entry-desc">已解锁 5/10</div></div>
+    </div>
+    <div class="pp-entry" style="background:linear-gradient(135deg,#fed7aa,#fb923c);" onclick="openSub('letters')">
+      <div class="pp-entry-emoji">📜</div>
+      <div class="pp-entry-overlay"><div class="pp-entry-title">爷爷的信</div><div class="pp-entry-desc">2 封 · 1 新</div></div>
+    </div>
+    <div class="pp-entry" style="background:linear-gradient(135deg,#bbf7d0,#4ade80);">
+      <div class="pp-entry-emoji">🦉</div>
+      <div class="pp-entry-overlay"><div class="pp-entry-title">老朋友</div><div class="pp-entry-desc">已解锁 5/8</div></div>
+    </div>
+  </div>`;
+  track.appendChild(s3);
+
+  const ppTitles=['📘 探索者护照','📊 数据汇总','🗺️ 更多'];
+  makeDots('pp-dots',3,0);
+  updateTrack('pp-track',ppIdx,800,0);
+  initSwipe(document.querySelector('.pp .track-wrap'),d=>{ppIdx=clamp(ppIdx+d,0,2);updateTrack('pp-track',ppIdx,800,0);updDots('pp-dots',ppIdx);document.getElementById('pp-title').textContent=ppTitles[ppIdx];});
+}
+
+// ===== 通用函数 =====
+function mkSlot(cls){const d=document.createElement('div');d.className=cls;return d;}
+
+function updateTrack(id,idx,slotW,offset){
+  document.getElementById(id).style.transform=`translateX(${offset - idx*slotW}px)`;
+}
+
+function makeDots(id,n,active){
+  const box=document.getElementById(id);
+  box.innerHTML='';
+  for(let i=0;i<n;i++){const d=document.createElement('div');d.className='dot'+(i===active?' on':'');box.appendChild(d);}
+}
+function updDots(id,active){
+  document.getElementById(id).querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('on',i===active));
+}
+
+function openSub(id){document.getElementById('sub-'+id).classList.add('show');}
+function closeSub(id){document.getElementById('sub-'+id).classList.remove('show');}
+
+function doSlider(e,track){
+  const r=track.getBoundingClientRect();
+  let p=((e.clientX-r.left)/r.width)*100;
+  p=Math.max(0,Math.min(100,p));
+  track.querySelector('.sub-sl-fill').style.width=p+'%';
+  track.querySelector('.sub-sl-thumb').style.left=p+'%';
+}
+
+function initSwipe(el,cb){
+  let sx=0,mv=false;
+  el.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;mv=true;},{passive:true});
+  el.addEventListener('touchend',e=>{if(!mv)return;mv=false;const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>40)cb(dx<0?1:-1);});
+  let mx=0,md=false;
+  el.addEventListener('mousedown',e=>{mx=e.clientX;md=true;});
+  el.addEventListener('mouseup',e=>{if(!md)return;md=false;const dx=e.clientX-mx;if(Math.abs(dx)>40)cb(dx<0?1:-1);});
+  el.addEventListener('mouseleave',()=>{md=false;});
+}
+
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+
+// 键盘（PC调试）
+const bpTitlesK=['📷 探险记录','🦋 我的发现','🏅 我的勋章','📖 我的故事'];
+const ppTitlesK=['📘 探索者护照','📊 数据汇总','🗺️ 更多'];
+document.addEventListener('keydown',e=>{
+  const jnOpen=document.getElementById('sub-journey').classList.contains('show');
+  const ltOpen=document.getElementById('sub-letters').classList.contains('show');
+  const jnP=Math.ceil(document.getElementById('jn-track').children.length), ltP=Math.ceil(document.getElementById('lt-track').children.length);
+  if(e.key==='ArrowLeft'){
+    if(jnOpen){jnIdx=clamp(jnIdx-1,0,jnP-1);updateTrack('jn-track',jnIdx,800,0);updDots('jn-dots',jnIdx);return;}
+    if(ltOpen){ltIdx=clamp(ltIdx-1,0,ltP-1);updateTrack('lt-track',ltIdx,800,0);updDots('lt-dots',ltIdx);return;}
+    if(document.getElementById('pg-ws').classList.contains('on')){wsIdx=clamp(wsIdx-1,0,wsData.length-1);updateTrack('ws-track',wsIdx,660,70);updDots('ws-dots',wsIdx);}
+    if(document.getElementById('pg-st').classList.contains('on')){stIdx=clamp(stIdx-1,0,stData.length-1);updateTrack('st-track',stIdx,800,0);updDots('st-dots',stIdx);}
+    if(document.getElementById('pg-bp').classList.contains('on')){bpIdx=clamp(bpIdx-1,0,3);updateTrack('bp-track',bpIdx,800,0);updDots('bp-dots',bpIdx);document.getElementById('bp-title').textContent=bpTitlesK[bpIdx];}
+    if(document.getElementById('pg-pp').classList.contains('on')&&!jnOpen&&!ltOpen){ppIdx=clamp(ppIdx-1,0,2);updateTrack('pp-track',ppIdx,800,0);updDots('pp-dots',ppIdx);document.getElementById('pp-title').textContent=ppTitlesK[ppIdx];}
+  }
+  if(e.key==='ArrowRight'){
+    if(jnOpen){jnIdx=clamp(jnIdx+1,0,jnP-1);updateTrack('jn-track',jnIdx,800,0);updDots('jn-dots',jnIdx);return;}
+    if(ltOpen){ltIdx=clamp(ltIdx+1,0,ltP-1);updateTrack('lt-track',ltIdx,800,0);updDots('lt-dots',ltIdx);return;}
+    if(document.getElementById('pg-ws').classList.contains('on')){wsIdx=clamp(wsIdx+1,0,wsData.length-1);updateTrack('ws-track',wsIdx,660,70);updDots('ws-dots',wsIdx);}
+    if(document.getElementById('pg-st').classList.contains('on')){stIdx=clamp(stIdx+1,0,stData.length-1);updateTrack('st-track',stIdx,800,0);updDots('st-dots',stIdx);}
+    if(document.getElementById('pg-bp').classList.contains('on')){bpIdx=clamp(bpIdx+1,0,3);updateTrack('bp-track',bpIdx,800,0);updDots('bp-dots',bpIdx);document.getElementById('bp-title').textContent=bpTitlesK[bpIdx];}
+    if(document.getElementById('pg-pp').classList.contains('on')&&!jnOpen&&!ltOpen){ppIdx=clamp(ppIdx+1,0,2);updateTrack('pp-track',ppIdx,800,0);updDots('pp-dots',ppIdx);document.getElementById('pp-title').textContent=ppTitlesK[ppIdx];}
+  }
+});
+
+// ===== Photo Preview =====
+let pvTimer=null;
+function pvGo(state){
+  if(pvTimer){clearTimeout(pvTimer);pvTimer=null;}
+  const photo=document.getElementById('pv-photo');
+  const scanline=document.getElementById('pv-scanline');
+  const scanbar=document.getElementById('pv-scanbar');
+  const fsbar=document.getElementById('pv-fsbar');
+  const result=document.getElementById('pv-result');
+  const newtag=document.getElementById('pv-newtag');
+  const del=document.getElementById('pv-del');
+
+  switch(state){
+    case 'preview':
+      photo.classList.remove('split');scanline.classList.remove('on');scanbar.classList.remove('on');
+      fsbar.classList.remove('off');result.classList.remove('on');newtag.style.display='none';del.style.opacity='1';
+      break;
+    case 'scanning':
+      photo.classList.remove('split');scanline.classList.add('on');scanbar.classList.add('on');
+      fsbar.classList.add('off');result.classList.remove('on');newtag.style.display='none';del.style.opacity='0';
+      pvTimer=setTimeout(()=>pvGo('result-new'),2500);
+      break;
+    case 'result':
+      photo.classList.add('split');scanline.classList.remove('on');scanbar.classList.remove('on');
+      fsbar.classList.add('off');result.classList.add('on');newtag.style.display='none';del.style.opacity='0';
+      break;
+    case 'result-new':
+      photo.classList.add('split');scanline.classList.remove('on');scanbar.classList.remove('on');
+      fsbar.classList.add('off');result.classList.add('on');newtag.style.display='';del.style.opacity='0';
+      break;
+  }
+}
+
+// ===== 探险之路 =====
+const jnData=[
+  {lv:1,name:'冒险新星',emoji:'🦉',perks:[{i:'🦉',t:'咕咕'},{i:'🎨',t:'5基础风格'},{i:'🖼',t:'基础框'}],bg:'linear-gradient(135deg,#a8e6cf,#66bb6a)',current:false,locked:false},
+  {lv:2,name:'好奇宝贝',emoji:'🤖',perks:[{i:'🤖',t:'锈锈'},{i:'🖼',t:'铜色框'}],bg:'linear-gradient(135deg,#ffcc80,#ffa726)',current:false,locked:false},
+  {lv:3,name:'森林学徒',emoji:'🐰',perks:[{i:'🐰',t:'闪电兔'},{i:'🎨',t:'泡泡玛特'},{i:'🏷',t:'自然爱好者'}],bg:'linear-gradient(135deg,#a5d6a7,#43a047)',current:false,locked:false},
+  {lv:4,name:'野外侦察兵',emoji:'🧙',perks:[{i:'🧙',t:'泡泡精灵'},{i:'🎨',t:'乐高微缩'},{i:'📖',t:'讲故事'}],bg:'linear-gradient(135deg,#ce93d8,#ab47bc)',current:false,locked:false},
+  {lv:5,name:'自然小侦探',emoji:'🦊',perks:[{i:'🦊',t:'捣蛋狐'},{i:'🎨',t:'皮克斯'},{i:'🖼',t:'银色框'}],bg:'linear-gradient(135deg,#90caf9,#42a5f5)',current:true,locked:false},
+  {lv:6,name:'丛林游侠',emoji:'🐸',perks:[{i:'🐸',t:'话唠蛙'},{i:'🎨',t:'低多边形'},{i:'🏷',t:'野外专家'}],bg:'linear-gradient(135deg,#80cbc4,#26a69a)',current:false,locked:true},
+  {lv:7,name:'精英猎人',emoji:'🦋',perks:[{i:'🦋',t:'臭美蝶'},{i:'🎨',t:'吉卜力'}],bg:'linear-gradient(135deg,#f48fb1,#e91e63)',current:false,locked:true},
+  {lv:8,name:'探险大师',emoji:'⚔️',perks:[{i:'🎨',t:'未来机甲'},{i:'🖼',t:'金色框'}],bg:'linear-gradient(135deg,#ffab91,#ff5722)',current:false,locked:true},
+  {lv:9,name:'自然守护者',emoji:'🐉',perks:[{i:'🐉',t:'瞌睡龙'},{i:'🏷',t:'自然学者'}],bg:'linear-gradient(135deg,#b39ddb,#7e57c2)',current:false,locked:true},
+  {lv:10,name:'传奇英雄',emoji:'👑',perks:[{i:'🎨',t:'Q弹软糖'},{i:'🖼',t:'彩虹框'},{i:'🏷',t:'传奇探险家'}],bg:'linear-gradient(135deg,#fff176,#ffeb3b)',current:false,locked:true},
+];
+let jnIdx=1;
+function initJN(){
+  const track=document.getElementById('jn-track');
+  const pages=[];
+  for(let i=0;i<jnData.length;i+=3) pages.push(jnData.slice(i,i+3));
+  pages.forEach(pg=>{
+    const sl=document.createElement('div');sl.className='jn-slot';
+    const g=document.createElement('div');g.className='jn-grid';
+    pg.forEach(d=>{
+      const c=document.createElement('div');
+      c.className='jn-card'+(d.locked?' locked':'')+(d.current?' current':'');
+      c.style.background=d.bg;
+      const perksHtml=d.locked?'<div class="jn-perk"><span class="jn-perk-icon">🔒</span>未解锁</div>':d.perks.map(p=>'<div class="jn-perk"><span class="jn-perk-icon">'+p.i+'</span>'+p.t+'</div>').join('');
+      c.innerHTML='<div class="jn-card-top"><div class="jn-card-lv">Lv.'+d.lv+'</div><div class="jn-card-emoji">'+(d.locked?'🔒':d.emoji)+'</div></div><div class="jn-card-info"><div class="jn-card-name">'+d.name+'</div><div class="jn-card-perks">'+perksHtml+'</div></div>';
+      g.appendChild(c);
+    });
+    sl.appendChild(g);track.appendChild(sl);
+  });
+  makeDots('jn-dots',pages.length,jnIdx);
+  updateTrack('jn-track',jnIdx,800,0);
+  initSwipe(document.querySelector('#sub-journey .track-wrap'),dir=>{jnIdx=clamp(jnIdx+dir,0,pages.length-1);updateTrack('jn-track',jnIdx,800,0);updDots('jn-dots',jnIdx);});
+}
+
+// ===== 爷爷的信 =====
+const ltData=[
+  {id:1,title:'第一封信',hint:'初次开机',emoji:'💌',unlocked:true,isNew:false},
+  {id:2,title:'蝴蝶的声音',hint:'收集 50⭐',emoji:'🦋',unlocked:true,isNew:true},
+  {id:3,title:'闪电兔的秘密',hint:'达到 Lv3',emoji:'🐰',unlocked:false,isNew:false},
+  {id:4,title:'森林的记忆',hint:'发现 10 种',emoji:'🌲',unlocked:false,isNew:false},
+  {id:5,title:'星空下的话',hint:'收集 200⭐',emoji:'🌙',unlocked:false,isNew:false},
+  {id:6,title:'捣蛋狐的谜题',hint:'达到 Lv5',emoji:'🦊',unlocked:false,isNew:false},
+  {id:7,title:'想念家了',hint:'收集 500⭐',emoji:'🏡',unlocked:false,isNew:false},
+  {id:8,title:'大海的歌',hint:'发现 20 种',emoji:'🐋',unlocked:false,isNew:false},
+  {id:9,title:'雨林奇遇',hint:'达到 Lv6',emoji:'🌧',unlocked:false,isNew:false},
+  {id:10,title:'老友重聚',hint:'收集 1000⭐',emoji:'🦉',unlocked:false,isNew:false},
+  {id:11,title:'冰川之声',hint:'达到 Lv7',emoji:'🏔️',unlocked:false,isNew:false},
+  {id:12,title:'瞌睡龙的道理',hint:'达到 Lv9',emoji:'🐉',unlocked:false,isNew:false},
+  {id:13,title:'四季轮回',hint:'收集 2000⭐',emoji:'🍂',unlocked:false,isNew:false},
+  {id:14,title:'传承',hint:'达到 Lv10',emoji:'📖',unlocked:false,isNew:false},
+  {id:15,title:'爷爷的特别来信',hint:'满级特别信',emoji:'✨',unlocked:false,isNew:false},
+];
+let ltIdx=0;
+function initLT(){
+  const track=document.getElementById('lt-track');
+  const pages=[];
+  for(let i=0;i<ltData.length;i+=3) pages.push(ltData.slice(i,i+3));
+  pages.forEach(pg=>{
+    const sl=document.createElement('div');sl.className='lt-slot';
+    const g=document.createElement('div');g.className='lt-grid';
+    pg.forEach(d=>{
+      const c=document.createElement('div');
+      c.className='lt-card'+(d.unlocked?'':' locked');
+      c.style.background=d.unlocked?'linear-gradient(135deg,#fff8e1,#ffe082)':'linear-gradient(135deg,#e0e0e0,#bdbdbd)';
+      let newBadge=d.isNew?'<div class="lt-card-new">新</div>':'';
+      c.innerHTML=`${newBadge}<div class="lt-card-emoji">${d.unlocked?d.emoji:'🔒'}</div><div class="lt-card-overlay"><div class="lt-card-title">${d.unlocked?d.title:'#'+d.id}</div><div class="lt-card-hint">${d.unlocked?'点击阅读':d.hint}</div></div>`;
+      g.appendChild(c);
+    });
+    sl.appendChild(g);track.appendChild(sl);
+  });
+  makeDots('lt-dots',pages.length,ltIdx);
+  updateTrack('lt-track',ltIdx,800,0);
+  initSwipe(document.querySelector('#sub-letters .track-wrap'),dir=>{ltIdx=clamp(ltIdx+dir,0,pages.length-1);updateTrack('lt-track',ltIdx,800,0);updDots('lt-dots',ltIdx);});
+}
+
+// ===== 物种列表 & 详情 =====
+const speciesDB={
+  flower:[
+    {name:'向日葵',emoji:'🌻',latin:'Helianthus annuus',cat:['🌸 花卉','🌿 常见'],
+     facts:[{i:'☀️',t:'花盘会跟着太阳转动'},{i:'🔢',t:'一朵花其实由上千朵小花组成'},{i:'📏',t:'最高可以长到3米！'}],
+     sci:{family:'菊科 · 向日葵属',bloom:'6-9月',habitat:'田野、路边',region:'全球温带'},
+     time:'12月15日',photos:3},
+    {name:'玫瑰',emoji:'🌹',latin:'Rosa rugosa',cat:['🌸 花卉','💎 稀有'],
+     facts:[{i:'🛡️',t:'刺是为了保护自己不被吃'},{i:'🌸',t:'野玫瑰只有5片花瓣'},{i:'👃',t:'玫瑰精油需要3万朵花才能提取1ml'}],
+     sci:{family:'蔷薇科 · 蔷薇属',bloom:'5-6月',habitat:'灌木丛、花园',region:'亚洲、欧洲'},
+     time:'12月18日',photos:2},
+    {name:'樱花',emoji:'🌸',latin:'Prunus serrulata',cat:['🌸 花卉','🌿 常见'],
+     facts:[{i:'⏰',t:'只开一周就会凋谢'},{i:'🍡',t:'花瓣可以做成樱花饼'},{i:'💮',t:'日本人说它代表"珍惜当下"'}],
+     sci:{family:'蔷薇科 · 樱属',bloom:'3-4月',habitat:'公园、山坡',region:'东亚'},
+     time:'12月20日',photos:4},
+    {name:'雏菊',emoji:'🌼',latin:'Bellis perennis',cat:['🌸 花卉','🌿 常见'],
+     facts:[{i:'🌙',t:'花瓣晚上会合起来'},{i:'☀️',t:'早上太阳出来又会打开'},{i:'📛',t:'名字的意思是"天之眼"'}],
+     sci:{family:'菊科 · 雏菊属',bloom:'3-6月',habitat:'草地、路边',region:'欧洲、亚洲'},
+     time:'12月22日',photos:1},
+    {name:'薰衣草',emoji:'💜',latin:'Lavandula angustifolia',cat:['🌸 花卉','💎 稀有'],
+     facts:[{i:'😴',t:'香味可以帮助睡眠'},{i:'🐝',t:'蜜蜂特别喜欢它的花蜜'},{i:'🧴',t:'古罗马人用它来洗澡'}],
+     sci:{family:'唇形科 · 薰衣草属',bloom:'6-8月',habitat:'干燥山坡',region:'地中海沿岸'},
+     time:'12月25日',photos:2},
+  ],
+  insect:[
+    {name:'七星瓢虫',emoji:'🐞',latin:'Coccinella septempunctata',cat:['🦋 昆虫','🛡️ 益虫'],
+     facts:[{i:'🎨',t:'圆点是警告色：告诉鸟"我很难吃"'},{i:'🍽️',t:'一天能吃掉50只蚜虫！'},{i:'🦸',t:'农民的好帮手，天然杀虫剂'}],
+     sci:{family:'瓢虫科',bloom:'全年',habitat:'农田、花园',region:'全球'},
+     time:'12月16日',photos:3},
+    {name:'蝴蝶',emoji:'🦋',latin:'Lepidoptera',cat:['🦋 昆虫','🌿 常见'],
+     facts:[{i:'👅',t:'用脚来"品尝"食物！'},{i:'✨',t:'翅膀上有数千片彩色鳞片'},{i:'🐛',t:'小时候是毛毛虫'}],
+     sci:{family:'鳞翅目',bloom:'春-秋',habitat:'花丛、草地',region:'全球'},
+     time:'12月19日',photos:2},
+    {name:'蜻蜓',emoji:'🪰',latin:'Anisoptera',cat:['🦋 昆虫','🌿 常见'],
+     facts:[{i:'✈️',t:'可以向后飞、悬停、甚至倒飞'},{i:'👀',t:'复眼有近3万个小眼！'},{i:'🦕',t:'3亿年前就存在了，比恐龙还早'}],
+     sci:{family:'蜻蜓目',bloom:'夏-秋',habitat:'池塘、溪边',region:'全球'},
+     time:'12月21日',photos:1},
+  ],
+  rock:[
+    {name:'花岗岩',emoji:'🪨',latin:'Granite',cat:['🪨 岩石','🌿 常见'],
+     facts:[{i:'💪',t:'地球上最硬的石头之一'},{i:'🏛️',t:'很多古老建筑都用它建造'},{i:'🌋',t:'是岩浆冷却后形成的'}],
+     sci:{family:'火成岩',bloom:'-',habitat:'山地',region:'全球'},
+     time:'12月17日',photos:2},
+    {name:'紫水晶',emoji:'💎',latin:'Amethyst',cat:['🪨 矿物','💎 稀有'],
+     facts:[{i:'💜',t:'其实是紫色的石英'},{i:'🍷',t:'古人以为它能防止醉酒'},{i:'👑',t:'古代只有王室才能佩戴'}],
+     sci:{family:'石英族',bloom:'-',habitat:'岩洞、矿脉',region:'巴西、乌拉圭'},
+     time:'12月23日',photos:1},
+  ],
+  leaf:[
+    {name:'枫叶',emoji:'🍁',latin:'Acer',cat:['🍂 落叶','🌿 常见'],
+     facts:[{i:'🎨',t:'变红是因为绿色素消失了'},{i:'🍁',t:'加拿大国旗上就是枫叶'},{i:'🍯',t:'枫树汁液可以做枫糖浆'}],
+     sci:{family:'槭树科',bloom:'秋季变色',habitat:'温带森林',region:'北半球'},
+     time:'12月14日',photos:3},
+    {name:'银杏叶',emoji:'🍂',latin:'Ginkgo biloba',cat:['🍂 落叶','💎 稀有'],
+     facts:[{i:'🦕',t:'存在2亿多年了，是活化石！'},{i:'💛',t:'秋天变成金黄色特别美'},{i:'💊',t:'叶子可以入药'}],
+     sci:{family:'银杏科',bloom:'秋季变色',habitat:'公园、寺庙',region:'中国原产'},
+     time:'12月16日',photos:2},
+    {name:'松针',emoji:'🌲',latin:'Pinus',cat:['🍂 常绿','🌿 常见'],
+     facts:[{i:'❄️',t:'冬天不掉叶子'},{i:'🛡️',t:'针叶有蜡质保护层'},{i:'🫖',t:'松针可以泡茶喝'}],
+     sci:{family:'松科',bloom:'常绿',habitat:'山地森林',region:'全球'},
+     time:'12月18日',photos:1},
+    {name:'蕨类',emoji:'🌿',latin:'Polypodiopsida',cat:['🍂 蕨类','🌿 常见'],
+     facts:[{i:'🌱',t:'没有种子也没有花'},{i:'🔬',t:'用孢子来繁殖'},{i:'🦕',t:'恐龙时代的植物！'}],
+     sci:{family:'蕨类植物门',bloom:'四季常绿',habitat:'阴湿林下',region:'全球'},
+     time:'12月20日',photos:1},
+  ],
+  animal:[
+    {name:'松鼠',emoji:'🐿️',latin:'Sciurus vulgaris',cat:['🐿️ 哺乳','🌿 常见'],
+     facts:[{i:'🥜',t:'埋坚果经常忘记在哪'},{i:'🌳',t:'忘掉的坚果长出了新的树！'},{i:'🏃',t:'尾巴是降落伞+平衡杆'}],
+     sci:{family:'松鼠科',bloom:'全年',habitat:'树林、公园',region:'全球'},
+     time:'12月24日',photos:2},
+  ],
+  mushroom:[
+    {name:'香菇',emoji:'🍄',latin:'Lentinula edodes',cat:['🍄 蘑菇','🌿 常见'],
+     facts:[{i:'🧬',t:'蘑菇不是植物，属于真菌界'},{i:'🌐',t:'地下菌丝网络像互联网'},{i:'🍳',t:'是世界上最受欢迎的食用菌'}],
+     sci:{family:'光茸菌科',bloom:'春秋',habitat:'枯木上',region:'东亚'},
+     time:'12月19日',photos:1},
+    {name:'毒蝇伞',emoji:'🍄',latin:'Amanita muscaria',cat:['🍄 蘑菇','⚠️ 有毒'],
+     facts:[{i:'🎨',t:'红底白点是经典的毒蘑菇标志'},{i:'⚠️',t:'虽然漂亮但千万不能吃！'},{i:'🎮',t:'超级马里奥里的蘑菇就是它'}],
+     sci:{family:'鹅膏菌科',bloom:'秋季',habitat:'针叶林下',region:'北半球'},
+     time:'12月22日',photos:1},
+  ],
+};
+const catNames={flower:'🌸 花卉',insect:'🦋 昆虫',rock:'🪨 岩石',leaf:'🍂 落叶',animal:'🐿️ 动物',mushroom:'🍄 蘑菇'};
+let currentCat='';
+let currentSpIdx=-1;
+
+function openSpeciesList(cat){
+  currentCat=cat;
+  currentSpIdx=-1;
+  document.getElementById('sp-title').textContent=catNames[cat]||cat;
+  const body=document.getElementById('sp-body');
+  body.classList.remove('detail-mode');
+  body.innerHTML='<div class="sp-grid" id="sp-grid"></div>';
+  const g=document.getElementById('sp-grid');
+  const list=speciesDB[cat]||[];
+  list.forEach((sp,i)=>{
+    const c=document.createElement('div');
+    c.className='sp-card';
+    c.style.background='linear-gradient(135deg,rgba(255,255,255,.85),rgba(255,255,255,.6))';
+    c.onclick=()=>showSpeciesDetail(cat,i);
+    c.innerHTML='<div class="sp-card-emoji" style="font-size:64px;">'+sp.emoji+'</div><div class="sp-card-overlay"><div class="sp-card-name" style="font-size:16px;">'+sp.name+'</div></div>';
+    g.appendChild(c);
+  });
+  document.getElementById('sub-species').classList.add('show');
+}
+
+function showSpeciesDetail(cat,idx){
+  currentSpIdx=idx;
+  const list=speciesDB[cat]||[];
+  const sp=list[idx];
+  if(!sp) return;
+  const body=document.getElementById('sp-body');
+  body.classList.add('detail-mode');
+  // 全屏详情：左侧大图标 + 右侧信息
+  const factsHtml=sp.facts.map(f=>'<div class="sp-fact"><div class="sp-fact-icon" style="font-size:20px;">'+f.i+'</div><div class="sp-fact-text" style="font-size:16px;">'+f.t+'</div></div>').join('');
+  const s=sp.sci;
+  let sciHtml='<div class="sp-sci-row"><div class="sp-sci-label" style="font-size:16px;">分类</div><div class="sp-sci-val" style="font-size:16px;">'+s.family+'</div></div>';
+  sciHtml+='<div class="sp-sci-row"><div class="sp-sci-label" style="font-size:16px;">'+(cat==='rock'?'类型':'花期/活跃')+'</div><div class="sp-sci-val" style="font-size:16px;">'+s.bloom+'</div></div>';
+  sciHtml+='<div class="sp-sci-row"><div class="sp-sci-label" style="font-size:16px;">环境</div><div class="sp-sci-val" style="font-size:16px;">'+s.habitat+'</div></div>';
+  sciHtml+='<div class="sp-sci-row"><div class="sp-sci-label" style="font-size:16px;">分布</div><div class="sp-sci-val" style="font-size:16px;">'+s.region+'</div></div>';
+  let html='<div class="sp-detail" style="font-size:16px;display:flex;flex-direction:row;height:100%;padding:12px 16px;gap:16px;">';
+  // 左：大图标区
+  html+='<div style="width:35%;display:flex;align-items:center;justify-content:center;"><div style="font-size:120px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.12));">'+sp.emoji+'</div></div>';
+  // 右：信息区（可滚动）
+  html+='<div style="width:65%;overflow-y:auto;display:flex;flex-direction:column;gap:10px;scrollbar-width:none;">';
+  html+='<div class="sp-detail-name" style="font-size:24px;font-weight:700;">'+sp.name+'</div>';
+  html+='<div class="sp-detail-latin" style="font-size:16px;">'+sp.latin+'</div>';
+  html+='<div class="sp-section"><div class="sp-sec-title" style="font-size:16px;">🎈 趣味知识</div>'+factsHtml+'</div>';
+  html+='<div class="sp-section"><div class="sp-sec-title" style="font-size:16px;">📖 科学小档案</div>'+sciHtml+'</div>';
+  html+='<div class="sp-section"><div class="sp-sec-title" style="font-size:16px;">📷 我的发现</div><div class="sp-disc-row"><div class="sp-disc-item" style="font-size:16px;">📅 首次：'+sp.time+'</div><div class="sp-disc-item" style="font-size:16px;">🖼️ 共 '+sp.photos+' 张</div></div></div>';
+  html+='</div></div>';
+  body.innerHTML=html;
+}
+
+function closeSpecies(){
+  // 如果在详情模式，先回到网格
+  const body=document.getElementById('sp-body');
+  if(body.classList.contains('detail-mode')){
+    openSpeciesList(currentCat);
+    return;
+  }
+  document.getElementById('sub-species').classList.remove('show');
+}
+
+// ===== 开机引导 =====
+let obStep=1;
+let obTimer=null;
+let obConnectedWifi='';
+
+function obGo(step){
+  if(obTimer){clearTimeout(obTimer);obTimer=null;}
+  obStep=step;
+  for(let i=1;i<=6;i++){
+    const el=document.getElementById('ob-'+i);
+    if(el) el.classList.toggle('on',i===step);
+  }
+  if(step===1){
+    obTimer=setTimeout(()=>obGo(2),3000);
+  }
+}
+
+function obWifiClick(itemId,name){
+  document.getElementById('ob-pwd-title').textContent='连接 '+name;
+  document.getElementById('ob-pwd-overlay').classList.add('on');
+  document.querySelector('.ob-pwd-input').value='';
+  document.querySelector('.ob-pwd-input').focus();
+  // 记住选的哪个
+  obConnectedWifi=itemId;
+}
+
+function obPwdClose(){
+  document.getElementById('ob-pwd-overlay').classList.remove('on');
+}
+
+function obPwdConnect(){
+  document.getElementById('ob-pwd-overlay').classList.remove('on');
+  // 标记已连接
+  document.querySelectorAll('.ob-wifi-item').forEach(el=>{
+    el.classList.remove('connected');
+    // 移除之前的勾
+    const old=el.querySelector('.ob-wifi-check');
+    if(old) old.remove();
+  });
+  const item=document.getElementById(obConnectedWifi);
+  if(item){
+    item.classList.add('connected');
+    const check=document.createElement('div');
+    check.className='ob-wifi-check';
+    check.textContent='✓';
+    item.appendChild(check);
+  }
+  // 激活下一步按钮
+  const btn=document.getElementById('ob-wifi-next');
+  btn.classList.remove('ob-btn-disabled');
+  btn.classList.add('ob-btn-green');
+}
+
+function obBindDone(){
+  obTimer=setTimeout(()=>obGo(6),500);
+}
+
+// 初始化
+initWS();initST();initBP();initPP();initJN();initLT();initJN();initLT();
+</script>
+
+</body>
+</html>
